@@ -148,6 +148,8 @@ api.physics = {Flag_Building = 1, Flag_Prop = 2, Flag_Ride = 4, Flag_Track = 8, 
 end}
 prefabOK = true
 commands, emotes = {}, {}
+sharedT = {}
+package.loaded["pc2coop.shared"] = sharedT
 """
 
 
@@ -391,6 +393,144 @@ class ThirdPersonTests(unittest.TestCase):
         self.assertIsNone(self.v.Riding())
         self.assertTrue(self.v.GuestView())
         self.assertTrue(self.v.Active())
+
+    POOL = r'''
+        -- A deep pool for z > 4: the guests' walk surface lies on its water (y -0.2, a water nav
+        -- part), its floor at -2.5 (physics volume), the terrain below at -3.
+        api.physics.Flag_Volume, api.physics.Flag_Water = 1024, 2048
+        local Vec = require("Vector3")
+        local function inPool(p) return p:GetZ() > 4 end
+        apis.voxelterrain.RayCast = function(_, id, from, dir, dist) return from:GetY() - (inPool(from) and -3 or ground) end
+        apis.volumes = {
+            Raycast = function(_, from) if inPool(from) then return from:GetY() + 0.2 end end,
+            GetNavPartFromRay = function(_, from)
+                if inPool(from) then return {IsWater = function() return true end}, Vec:new(from:GetX(), -0.2, from:GetZ()) end
+            end}
+        local cast = api.physics.RayCast
+        api.physics.RayCast = function(world, a, b, flags, n)
+            if flags == 1024 and inPool(a) then return {{vPosition = Vec:new(a:GetX(), -2.5, a:GetZ()), nEntityID = 31}} end
+            return cast(world, a, b, flags, n)
+        end'''
+
+    def test_pool_water_is_no_ground_the_figure_swims_and_climbs_out(self):
+        # Owner's test 2026-11-22 (twice): the figure walked over water.
+        self.lua.execute(self.POOL)
+        self.v.Start()
+        self.lua.execute('V._TestKeys({W = true})')
+        self.tick(150)
+        x, y, z = self.at()
+        self.assertGreater(z, 5)
+        self.assertAlmostEqual(y, -1.5, places=3, msg='floats with the head out, not on the surface (-0.2)')
+        self.assertIsNone(self.v.OnKey('space', True))
+        self.tick(5)
+        self.assertEqual(self.lua.eval('V._Lift()'), 0, 'no hop while swimming')
+        self.lua.execute('V._TestKeys({S = true})')
+        self.tick(240)
+        x, y, z = self.at()
+        self.assertLess(z, 4)
+        self.assertAlmostEqual(y, 0, places=3, msg='climbed out at the edge')
+        self.lua.execute('V._TestKeys(nil)')
+
+    def test_a_lake_is_waded_into_then_swum(self):
+        # Landscape water (physics Flag_Water) over a shore that falls 0.5 m per metre from z = 4:
+        # the figure wades in on the bed (no stop at the waterline), floats where it is deep.
+        self.lua.execute(r'''
+            api.physics.Flag_Water = 2048
+            local Vec = require("Vector3")
+            local function bed(z) return z > 4 and -(z - 4) * 0.5 or 0 end
+            apis.voxelterrain.RayCast = function(_, id, from, dir, dist) return from:GetY() - bed(from:GetZ()) end
+            local cast = api.physics.RayCast
+            api.physics.RayCast = function(world, a, b, flags, n)
+                if flags == 2048 and a:GetZ() > 4 then return {{vPosition = Vec:new(a:GetX(), 0, a:GetZ())}} end
+                return cast(world, a, b, flags, n)
+            end''')
+        self.v.Start()
+        self.lua.execute('V._TestKeys({W = true})')
+        self.tick(100)
+        x, y, z = self.at()
+        self.assertTrue(4.3 < z < 6.5, z)
+        self.assertAlmostEqual(y, -(z - 4) * 0.5, places=2, msg='wading on the bed')
+        self.tick(60)
+        x, y, z = self.at()
+        self.assertGreater(z, 7)
+        self.assertAlmostEqual(y, -1.3, places=3, msg='floating with the head out')
+        self.lua.execute('V._TestKeys(nil)')
+
+    def test_trees_and_thin_posts_beside_the_middle_block(self):
+        # Owner's test 2026-11-22: some objects had no collision (trees have a flag of their own;
+        # one ray in the middle went past posts).
+        self.lua.execute('''
+            api.physics.Flag_Tree = 64
+            local cast = api.physics.RayCast
+            api.physics.RayCast = function(world, a, b, flags, n)
+                if flags & 64 ~= 0 and math.abs(a:GetX() - 0.3) < 0.08 and a:GetZ() < 5 and b:GetZ() >= 5 then
+                    return {{nEntityID = 12}}
+                end
+                return cast(world, a, b, flags, n)
+            end''')
+        self.v.Start()
+        self.lua.execute('V._TestKeys({W = true})')
+        self.tick(180)
+        self.assertLess(self.at()[2], 5)
+        self.lua.execute('V._TestKeys(nil)')
+
+    def test_the_games_pointer_is_hidden_while_mouse_look_holds_it(self):
+        # Owner's test 2026-11-22 (twice): the pointer stayed in the middle of the screen.
+        self.lua.execute('''
+            pointer = {hidden = 0, released = 0}
+            package.loaded["Interfaces.IUIManager"] = {Priority_Camera = 6}
+            local manager = {HideCursor = function(_, prio, context)
+                pointer.hidden = pointer.hidden + 1; pointer.prio = prio
+                return {Release = function() pointer.released = pointer.released + 1 end}
+            end}
+            api.game = {GetEnvironment = function() return {RequireInterface = function(_, name)
+                if name == "Interfaces.IUIManager" then return manager end end} end}''')
+        self.v.Start()
+        self.tick(1)
+        self.assertTrue(self.lua.eval('V._PointerHidden()'))
+        self.assertEqual((self.lua.eval('pointer.hidden'), self.lua.eval('pointer.prio')), (1, 6))
+        self.tick(30)
+        self.assertEqual(self.lua.eval('pointer.hidden'), 1, 'one request, not one per frame')
+        self.v.SetList(True)                           # the rides list: the pointer is needed
+        self.assertFalse(self.lua.eval('V._PointerHidden()'))
+        self.v.SetList(False)
+        self.assertTrue(self.lua.eval('V._PointerHidden()'))
+        self.lua.execute('sharedT.windowOpen = true')  # the multiplayer window, too
+        self.tick(61)
+        self.assertFalse(self.lua.eval('V._PointerHidden()'))
+        self.assertEqual(list(self.lua.eval('commands').values())[-1], 'visitor|1|0')
+        self.lua.execute('sharedT.windowOpen = false')
+        self.tick(61)
+        self.assertEqual(list(self.lua.eval('commands').values())[-1], 'visitor|1|1')
+        self.v.Stop()
+        self.assertFalse(self.lua.eval('V._PointerHidden()'))
+        self.assertEqual(self.lua.eval('pointer.released'), 3)
+
+    def test_the_games_walk_gate_opens_and_a_stuck_walk_is_logged(self):
+        # Owner's test 2026-11-22 (twice): no walking in first person. The game's walk takes keys
+        # only after it saw the mouse over the park (VisitorCamera.Advance, LuaHasMouseFocus).
+        self.lua.execute('''
+            lines = {}
+            V.Init(nil, nil, function(line) lines[#lines+1] = line end)
+            walkData = {bInputActive = false, nDragType = 0, tVisitorData = {sState = "Ground"}}
+            cam.tEntities, cam.mainEntityID = {[4] = {tModeData = walkData}}, 4
+            api.input = {LuaHasMouseFocus = function() return false end}
+            apis.InputManager.IsCameraMovementAllowed = function() return true end
+            apis.InputManager.IsPlayerMostRecentlyUsingGamepad = function() return false end''')
+        self.v.Start('first')
+        self.lua.execute('cam.mode = "Visitor"')
+        self.tick(45)
+        self.assertTrue(self.lua.eval('walkData.bInputActive'))
+        self.assertEqual(self.lua.eval('walkData.nDragType'), 3)
+        self.assertEqual(list(self.lua.eval('lines').values()),
+                         ['visitor:walk|gate=false|focus=false|move=true|pad=false|drag=3|state=Ground'])
+        self.lua.execute('keys.W = true')               # held, but the camera stays put
+        self.tick(75)
+        lines = list(self.lua.eval('lines').values())
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[1].startswith('visitor:walk-stuck|gate=true|'), lines[1])
+        self.tick(120)
+        self.assertEqual(len(list(self.lua.eval('lines').values())), 2, 'logged once')
 
     def test_first_person_when_the_figure_is_missing(self):
         self.lua.execute('prefabOK = false')

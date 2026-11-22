@@ -3,6 +3,35 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-11-22 – 2.3.1: Funde aus dem Test des Eigners (Besuch, Markierungen, Scrollen)
+
+- Mauszeiger: Das Spiel zeichnet seinen Zeiger selbst; `ShowCursor` (Lua-Thread) und der
+  `WM_SETCURSOR`-Haken der DLL (2.3.0) erreichten ihn nicht. Die Kamera des Spiels versteckt ihn
+  mit `UIManagerAPI:CaptureCursor` (components.cameras.cameralogic, neu ausgelesen);
+  `Interfaces.IUIManager` hat auch `HideCursor(priorität, text)`, das eine Anfrage mit
+  `Release` liefert (in der Testkopie geprüft). visitor.lua hält sie, solange Maus-Look an ist.
+  Der DLL-Code bleibt (schadet nicht).
+- Ich-Sicht: In der Testkopie sind Tor (`bInputActive`), Maus-Fokus und `IsCameraMovementAllowed`
+  in unserer und der Spiel-eigenen Ich-Sicht gleich offen, und mit umhülltem `GetKeyDown` läuft
+  sie (auch auf Gras: `SnapPositionToNavPart` findet dort Teile). Beim Eigner nicht – Ursache
+  offen. Abhilfe: Tor nach 0,5 s öffnen wie das Spiel, Zustand und „steckt fest“ ins Log.
+- Wasser: Becken haben Navigationsteile auf dem Wasser (`IsWater`); unser `groundAt` nahm über
+  `volumes:Raycast` diese Fläche als Boden. Jetzt Oberfläche nie als Boden, Boden über
+  `Flag_Volume` unter dem Wasser, Seen über `Flag_Water` (Physik-Kennungen in der Testkopie
+  gelistet). Der Testpark hat kein Wasser: nur Unit-Tests.
+- Kollision: Physik-Kennungen gelistet (u. a. `Flag_Tree` 131072, `Flag_FlatRideScenery`,
+  `Flag_TrackScenery`); `blocked` nimmt sie dazu und prüft mit fünf Strahlen.
+- Markierungen: keine Lücke im Filter gefunden; Verdacht auf stehengebliebene Billboard-Schilder
+  beim Schrumpfen der Liste (jetzt erst leeren). Log der Filter-Umschaltung und der gezeichneten
+  Arten, damit der nächste Bericht zeigt, was übrig bleibt.
+- Scrollen: `ScrollBox` maß nur nach eigenem Rendern; wuchs der Inhalt ohne das, blieb `max`
+  alt und das Rad stand. Jetzt auch jede Sekunde und vor jedem Radschritt.
+- Die Testkopie wurde während der Arbeit von außen geschlossen (Hauptmenü, dann Ende); erst nach
+  über zehn Minuten ohne Eingabe am PC wieder gestartet. Geprüft mit dem Build 2.3.1: Zeiger
+  versteckt und bei offenem Fenster frei, Figur 3,2 m/s auf freier Fläche, Ich-Sicht 4 m mit
+  umhülltem `GetKeyDown`, `visitor:walk`-Zeile, Scrollen per QA-Rad (Bildvergleich), kurze
+  Markierungen ausgeblendet ohne Namensreste, `marks:filter`-Zeile.
+
 ## 2026-11-22 – 2.3.0: Markierungen und Linux
 
 - Ein GitHub-Issue brachte ein install.sh für Arch/CachyOS, umgeschrieben aus install.ps1 (bis

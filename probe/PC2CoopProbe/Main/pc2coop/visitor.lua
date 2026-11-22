@@ -66,6 +66,7 @@ local listOpen = false         -- the rides panel (F): the mouse is free while i
 local lastNet = -1000
 local physicsWorld
 local testKeys = nil           -- QA: {binding = true} instead of the keyboard
+local walkCheck = nil          -- {frame, still, logged, stuck, at} while in the game's walk (checkWalk)
 
 local function apis() return global.api.world.GetWorldAPIs() end
 local function camera() return apis().CameraModeManager end
@@ -80,9 +81,11 @@ local function uiMode()
     return ok and global.tostring(name) or "?"
 end
 
-function Visitor.Init(netCommand, emote)
+local log = function() end      -- diagnostic log line (session's emit)
+function Visitor.Init(netCommand, emote, logger)
     net = netCommand or net
     onEmote = emote or onEmote
+    log = logger or log
 end
 
 -- This player's look (figure.lua) and colour, for the own figure.
@@ -101,10 +104,19 @@ function Visitor.GuestView() return guestView end
 function Visitor.View() return mode end
 function Visitor.Wheel() return wheel end
 
--- Ground below (x, z) near the height y: terrain, paths and pools, platforms and bridges.
+-- Ground below (x, z) near the height y: terrain, paths, platforms and bridges, pool floors.
+-- Water is no ground (owner's test 2026-11-22, twice: the figure walked on it). A pool has a
+-- walk surface of the guests on its water (a nav part with IsWater, the game's VisitorCamera
+-- skips it the same way); its floor is under it (physics Flag_Volume, VisitorCamera.GetPoolBottom).
+-- In deep water the figure floats with the head out (SWIM below the surface) and climbs out
+-- at the edge (swimming is set while it floats).
+local SWIM = 1.3
+local swimming = false
 local function groundAt(x, y, z)
-    local best
-    local function take(h) if h and h <= y + STEP and (not best or h > best) then best = h end end
+    local best, water
+    local reach = STEP + (swimming and SWIM or 0)
+    local function take(h) if h and h <= y + reach and (not best or h > best) then best = h end end
+    local function wet(h) if h and (not water or h > water) then water = h end end
     global.pcall(function()
         local terrain = apis().voxelterrain
         local top = y + 3
@@ -113,8 +125,15 @@ local function groundAt(x, y, z)
     end)
     global.pcall(function()
         local top = y + 3
+        local okPart, part, at = global.pcall(function() return apis().volumes:GetNavPartFromRay(V(x, top, z), V(0, -1, 0)) end)
+        local onWater = false
+        if okPart and part and at then
+            global.pcall(function() onWater = part:IsWater() == true end)
+            if onWater then wet(at:GetY()) end
+        end
+        -- The same walk surface by distance: not taken where it is the water's.
         local d = apis().volumes:Raycast(V(x, top, z), V(0, -1, 0))
-        if d then take(top - d) end
+        if d and not (onWater and global.math.abs(top - d - at:GetY()) < 0.12) then take(top - d) end
     end)
     global.pcall(function()
         physicsWorld = physicsWorld or global.api.entity.FindEntityByName("MainPhysicsWorld")
@@ -124,23 +143,48 @@ local function groundAt(x, y, z)
             local p = hit.vPos or hit.vPosition or hit.vHitPos
             if p and not ownsEntity(hit.nEntityID) then take(p:GetY()) end
         end
+        -- Water of the landscape (lakes), where the game has it as physics.
+        if ph.Flag_Water then
+            local top = ph.RayCast(physicsWorld, V(x, y + 3, z), V(x, y - 30, z), ph.Flag_Water, 1) or {}
+            local p = top[1] and (top[1].vPos or top[1].vPosition)
+            if p then wet(p:GetY()) end
+        end
+        if water and ph.Flag_Volume then
+            local floor = ph.RayCast(physicsWorld, V(x, water - 0.05, z), V(x, water - 5, z), ph.Flag_Volume, 1) or {}
+            local p = floor[1] and (floor[1].vPos or floor[1].vPosition)
+            if p then take(p:GetY()) end
+        end
     end)
-    return best
+    if water and best and water - best > SWIM and water - SWIM <= y + reach then
+        return water - SWIM, true
+    end
+    return best, false
 end
 
--- Something solid between a and b at hip height?
+-- Something solid between a and b? Rays above the climbable step, at the hip and at the head,
+-- and two at the hip beside the body (owner's test 2026-11-22: some objects had no collision -
+-- trees, a ride's and a track's scenery have flags of their own; one ray in the middle went past
+-- lamp posts and trunks).
+local SOLID = {"Flag_Building", "Flag_Prop", "Flag_Ride", "Flag_Track", "Flag_TrackHull", "Flag_Tree",
+    "Flag_FlatRideScenery", "Flag_TrackScenery"}
 local function blocked(ax, ay, az, bx, bz)
     local ok, hit = global.pcall(function()
         physicsWorld = physicsWorld or global.api.entity.FindEntityByName("MainPhysicsWorld")
         local ph = global.api.physics
+        local flags = 0
+        for _, name in global.ipairs(SOLID) do flags = flags | (global.math.tointeger(ph[name]) or 0) end
         local dx, dz = bx - ax, bz - az
         local len = global.math.sqrt(dx * dx + dz * dz)
         if len < 1e-4 then return false end
         local reach = 0.45 / len
-        local hits = ph.RayCast(physicsWorld, V(ax, ay + 0.9, az), V(bx + dx * reach, ay + 0.9, bz + dz * reach),
-            ph.Flag_Building | ph.Flag_Prop | ph.Flag_Ride | ph.Flag_Track, 4) or {}
-        for _, hit in global.ipairs(hits) do
-            if not ownsEntity(hit.nEntityID) then return true end   -- not the own figure
+        local sx, sz = -dz / len * 0.25, dx / len * 0.25   -- a quarter metre to the side
+        local rays = {{0, STEP + 0.1}, {0, 0.9}, {0, 1.6}, {1, 0.9}, {-1, 0.9}}
+        for _, r in global.ipairs(rays) do
+            local ox, oz, h = sx * r[1], sz * r[1], r[2]
+            local hits = ph.RayCast(physicsWorld, V(ax + ox, ay + h, az + oz), V(bx + dx * reach + ox, ay + h, bz + dz * reach + oz), flags, 4) or {}
+            for _, found in global.ipairs(hits) do
+                if not ownsEntity(found.nEntityID) then return true end   -- not the own figure
+            end
         end
         return false
     end)
@@ -227,12 +271,41 @@ local function startThird()
     return true
 end
 
+-- The mouse pointer while mouse look holds it in the middle (owner's test 2026-11-22, twice: still
+-- to be seen). The game draws its own pointer, so ShowCursor and WM_SETCURSOR of the DLL did not
+-- reach it. It is hidden the way the game hides it while turning its camera: a request at its UI
+-- manager (Interfaces.IUIManager HideCursor, priority Camera; tested in the test copy), released
+-- when mouse look ends.
+local hideRequest = nil
+local function hidePointer(hide)
+    if hide and not hideRequest then
+        global.pcall(function()
+            local IUI = global.require("Interfaces.IUIManager")
+            local manager = global.api.game.GetEnvironment():RequireInterface("Interfaces.IUIManager")
+            hideRequest = manager:HideCursor(IUI.Priority_Camera, "pc2coop visitor mouse look")
+        end)
+    elseif not hide and hideRequest then
+        local request = hideRequest
+        hideRequest = nil
+        global.pcall(function() request:Release() end)
+    end
+end
+Visitor._PointerHidden = function() return hideRequest ~= nil end   -- test seam
+
+-- Mouse look: the figure's camera turns with the mouse. Off on a ride, in the game's own walk
+-- (it turns itself), with the rides list, a shop's list or the multiplayer window open.
+local function mouseLook()
+    return active and not riding and not guestView and not listOpen and not shopMenu and shared.windowOpen ~= true
+end
+
 local function keepInput()
+    local look = mouseLook()
+    hidePointer(look)
     if frames - lastNet >= 60 then
         lastNet = frames
         -- The emote wheel picks its wedge by the mouse travel the DLL sends in mouse look; with
         -- mouse look off there was no travel, so no emote was ever chosen (owner's test 2026-11-22).
-        net("visitor|1|" .. ((active and not riding and not guestView and not listOpen and not shopMenu) and "1" or "0"))
+        net("visitor|1|" .. (look and "1" or "0"))
     end
 end
 
@@ -273,15 +346,65 @@ Visitor._MuteRotate = muteRotate
 
 function Visitor.Stop()
     muteRotate(false)
+    hidePointer(false)
     shared.visitBlocksPause = false
-    lift, jumpVel = 0, nil
+    lift, jumpVel, swimming = 0, nil, false
     if riding or guestView then global.pcall(function() global.require("Editors.Shared.BaseUIMode").SetNewMode("Select") end) end
     global.pcall(function() camera():RequestDefaultMode() end)
     dropFigure()
     pos, active, riding, guestView, wheel, shopMenu, toFigure, listOpen = nil, false, nil, false, nil, nil, nil, false
-    vel.x, vel.z, gait = 0, 0, "idle"
+    vel.x, vel.z, gait, walkCheck = 0, 0, "idle", nil
     net("visitor|0|0")
 end
+
+-- The game's walk takes keys and mouse only once its camera saw the mouse over the park
+-- (VisitorCamera.Advance: api.input.LuaHasMouseFocus sets bInputActive, which then stays). In the
+-- owner's game it never walked (2026-11-22, twice); in the test copy it walks. Half a second in,
+-- the gate is opened the way the game opens it and what the game reported is logged once; a walk
+-- that does not move while a walking key is held is logged too (the cause is not known yet).
+local function checkWalk()
+    if not walkCheck or cameraMode() ~= "Visitor" then return end
+    local okData, data = global.pcall(function() local cam = camera(); return cam.tEntities[cam.mainEntityID].tModeData end)
+    if not okData or global.type(data) ~= "table" then return end
+    local function q(f) local ok, v = global.pcall(f); return ok and global.tostring(v) or "?" end
+    local function report(event, gate)
+        log("visitor:" .. event .. "|gate=" .. gate .. "|focus=" .. q(function() return global.api.input.LuaHasMouseFocus() end)
+            .. "|move=" .. q(function() return apis().InputManager:IsCameraMovementAllowed() end)
+            .. "|pad=" .. q(function() return apis().InputManager:IsPlayerMostRecentlyUsingGamepad() end)
+            .. "|drag=" .. global.tostring(data.nDragType) .. "|state=" .. q(function() return data.tVisitorData.sState end))
+    end
+    if not walkCheck.logged and frames - walkCheck.frame >= 30 then
+        walkCheck.logged = true
+        local gate = global.tostring(data.bInputActive)
+        if data.bInputActive == false then
+            data.nPrevDragType = data.nDragType
+            data.nDragType = 3
+            data.bInputActive = true
+        end
+        report("walk", gate)
+    end
+    local held = false
+    global.pcall(function()
+        local im, keys = apis().InputManager, camera():GetKeyBindings() or {}
+        for _, k in global.ipairs({keys.Forward, keys.Backward, keys.Left, keys.Right}) do
+            if k and im:GetKeyDown(k) then held = true end
+        end
+    end)
+    local okP, p = global.pcall(function() return camera():GetPosYPRZoom() end)
+    if not okP or not p then return end
+    local at = walkCheck.at
+    walkCheck.at = {p:GetX(), p:GetZ()}
+    if held and at and (p:GetX() - at[1]) ^ 2 + (p:GetZ() - at[2]) ^ 2 < 0.0025 then
+        walkCheck.still = walkCheck.still + 1
+        if walkCheck.still == 3 and not walkCheck.stuck then
+            walkCheck.stuck = true
+            report("walk-stuck", global.tostring(data.bInputActive))
+        end
+    else
+        walkCheck.still = 0
+    end
+end
+Visitor._CheckWalk = checkWalk   -- test seam
 
 -- The game's own first person walk (VisitorCamera UI mode, "Visitor" camera: floor, jump,
 -- crouch, swim, lamp, interact), started where the figure stands or the player looks.
@@ -297,6 +420,8 @@ function Visitor.WatchGuest()
     dropFigure()
     global.require("Editors.Shared.BaseUIMode").SetNewMode("VisitorCamera", init)
     active, riding, guestView, rideStarted = true, nil, true, frames
+    walkCheck = {frame = frames, still = 0}
+    lastNet = -1000   -- mouse look off at once: the game's walk turns with the mouse itself
     return true
 end
 
@@ -531,7 +656,7 @@ function Visitor.ToggleView()
         pos = {x = p:GetX(), y = groundAt(p:GetX(), feet + 1, p:GetZ()) or feet, z = p:GetZ()}
         if ypr then facing = ypr:GetX() end
     end)
-    preferred, guestView, startedAt = "third", false, frames
+    preferred, guestView, startedAt, walkCheck, lastNet = "third", false, frames, nil, -1000
     global.pcall(function() global.require("Editors.Shared.BaseUIMode").SetNewMode("Select") end)
     if pos and (figure or spawnFigure()) then mode = "third" else mode = "first" end
     toFigure = frames
@@ -548,7 +673,7 @@ function Visitor.OnKey(name, down)
     if name == "e" and down and not riding then return "interact" end
     -- Space: the figure hops; the game's own pause on Space is held back meanwhile (world.lua).
     if name == "space" then
-        if down and mode == "third" and not riding and not guestView and not wheel and lift == 0 then jumpVel = JUMP end
+        if down and mode == "third" and not riding and not guestView and not wheel and not swimming and lift == 0 then jumpVel = JUMP end
         return nil
     end
     -- No number keys (P6 A14): the game handles them too, so they did two things at once. The
@@ -659,8 +784,8 @@ local function advanceFigure()
             elseif not blocked(pos.x, pos.y, pos.z, pos.x, nz) then nx = pos.x; vel.x = 0
             else nx, nz = pos.x, pos.z; vel.x, vel.z = 0, 0 end
         end
-        local ny = groundAt(nx, pos.y, nz)
-        if ny then pos.x, pos.y, pos.z = nx, ny, nz end
+        local ny, floats = groundAt(nx, pos.y, nz)
+        if ny then pos.x, pos.y, pos.z, swimming = nx, ny, nz, floats end
     end
     placeFigure()
 end
@@ -690,6 +815,7 @@ function Visitor.Tick()
         return
     end
     if guestView then
+        checkWalk()
         if uiMode() == "GamefaceCameraSettings" then
             -- The game's walker used an entrance: ride along; the game brings it back afterwards.
             local name = "?"
@@ -752,7 +878,8 @@ function Visitor._Reset()
     active, riding, guestView, frames, lastList, listFrame = false, nil, false, 0, {}, -1000
     pos, figure, wheel, mode, preferred, pendingYaw = nil, nil, nil, "third", "third", 0
     gait, emote, shopMenu, meal, toFigure = "idle", nil, nil, nil, nil
-    lift, jumpVel, savedRotate = 0, nil, nil
+    lift, jumpVel, savedRotate, swimming, walkCheck = 0, nil, nil, false, nil
+    if hideRequest then hidePointer(false) end
 end
 
 return Visitor

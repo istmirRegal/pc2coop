@@ -5,6 +5,23 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 
 ## Unveröffentlicht
 
+## 2.3.1 – 2026-11-22
+
+Besuchen und Markierungen nach dem Test des Eigners.
+
+- **Kein Laufen mehr über Wasser:** In Becken geht die Figur am Boden, im Tiefen schwimmt sie
+  mit dem Kopf über Wasser und steigt am Rand wieder heraus.
+- **Mehr Kollision:** Bäume und die Deko an Fahrgeschäften und Bahnen halten die Figur jetzt
+  auf, auch dünne Pfosten neben der Mitte.
+- **Mauszeiger im Besuch weg:** Er wird jetzt so versteckt, wie das Spiel ihn beim Drehen der
+  Kamera versteckt. Ist das Multiplayer-Fenster offen, ist die Maus frei.
+- **Ich-Sicht (V):** Der Laufmodus des Spiels nahm bei manchen keine Tasten an. PC2Coop gibt
+  ihn jetzt frei und schreibt ins Log, wenn man trotzdem nicht vom Fleck kommt – bitte mit
+  „Problembericht erstellen“ schicken, falls es noch passiert.
+- **Markierungen ausblenden:** Namen von Markierungen bleiben nicht mehr stehen, wenn ihre Art
+  ausgeschaltet wird.
+- **Scrollen im Multiplayer-Fenster** bleibt nicht mehr hängen (vorher half nur ein Reiterwechsel).
+
 ## 2.3.0 – 2026-11-22
 
 Markierungen aufgeräumt, und PC2Coop für Linux.

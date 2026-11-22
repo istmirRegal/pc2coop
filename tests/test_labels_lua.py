@@ -15,7 +15,7 @@ labels_set = {}
 local manager = {
     SetBillboardWidgetData = function(self, kind, positions) labels_count = #positions end,
     SetBillboardWidgetUIInfo = function(self, kind, i, info) labels_set[i] = info.sLabel end,
-    ClearBillboardWidgetData = function() labels_count = 0 end}
+    ClearBillboardWidgetData = function() labels_count = 0; labels_cleared = (labels_cleared or 0) + 1; labels_set = {} end}
 api = {world = {
     GetActive = function() return 1 end,
     GetScript = function() return {tEnvironment = {RequireInterface = function() return manager end}} end,
@@ -53,6 +53,22 @@ class LabelTextTests(unittest.TestCase):
                                                          'x': 1, 'y': 2, 'z': 3})])
         self.labels.Show(tags, 0.016)
         self.assertEqual(self.lua.eval('labels_set[1]'), '[STRING_LITERAL:Value=|' + BULLET + '#51cf66 Vici|]')
+
+    def test_fewer_tags_empty_the_widget_first(self):
+        # Owner's test 2026-11-22: some marks could not be hidden - a tag must not outlive its mark.
+        def tag(key, name):
+            return self.lua.table_from({'key': key, 'name': name, 'activity': '', 'x': 1, 'y': 2, 'z': 3})
+        three = self.lua.table_from([tag('ping:1', 'Vici'), tag('ping:2', 'Sam'), tag('author', 'Erstellt von Sam')])
+        self.labels.Show(three, 0.016)
+        self.assertEqual(self.lua.eval('labels_count'), 3)
+        self.assertIsNone(self.lua.eval('labels_cleared'))
+        self.labels.Show(self.lua.table_from([tag('author', 'Erstellt von Sam')]), 0.016)
+        self.assertEqual(self.lua.eval('labels_cleared'), 1)
+        self.assertEqual(self.lua.eval('labels_count'), 1)
+        self.assertEqual(list(self.lua.eval('labels_set').keys()), [1])
+        self.assertIn('Erstellt von Sam', self.lua.eval('labels_set[1]'))
+        self.labels.Show(self.lua.table_from([tag('author', 'Erstellt von Sam')]), 0.016)
+        self.assertEqual(self.lua.eval('labels_cleared'), 1, 'not every frame')
 
 
 if __name__ == '__main__':

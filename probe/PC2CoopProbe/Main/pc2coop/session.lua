@@ -15,7 +15,7 @@ local World = global.require("pc2coop.world")
 local shared = global.require("pc2coop.shared")
 
 -- Mod version; must match the database's probeVersion (checked by the tests).
-Session.VERSION = "2.3.0"
+Session.VERSION = "2.3.1"
 -- Errors with their stack, written sparingly (guard.lua); the last messages for a report.
 Session._guard = global.require("pc2coop.guard")
 Session._ring = {}
@@ -1698,7 +1698,7 @@ function Session.Init(logger, diagnostic, syncModule, parkManager)
     helloLobby = nil   -- a new menu or park: the DLL reports the lobby again
     global.pcall(function()
         global.require("pc2coop.visitor").Init(function(command) net.NetCommand(command) end,
-            function(kind) Session.Emote(kind) end)
+            function(kind) Session.Emote(kind) end, emit)
     end)
     emit("session:init|" .. global.tostring(net.NetStatus and net.NetStatus()))
     -- Module state was reset (new park); the DLL still knows lobby and phase.

@@ -94,6 +94,11 @@ Gemeinsam planen, entscheiden, spielen. Konzept: `docs/KONZEPT.md`. Code:
   „Planen“ eine Reihe Symbol-Schalter je Art (Kommentar, Vorschlag, Baugebiet, Aufgabe,
   Treffpunkt, Park-Meldung, kurze Markierung; UI-Aktion `mark_filter`, `shared.markHidden`, auf
   diesem PC bis Spielende): ausgeschaltet nicht im Park und nicht in der Liste.
+- **Seit 2.3.1:** Werden es weniger Schilder, leert `labels.lua` das Billboard-Widget erst
+  (`ClearBillboardWidgetData`) und setzt alles neu: ob der Datenaufruf alte Einträge hinter dem
+  neuen Ende löscht, ist nicht bekannt, und genau ein stehengebliebenes Schild nach dem
+  Ausblenden hatte der Eigner gesehen. Das Log nennt jede Umschaltung (`ui:mark-filter|art|hidden`)
+  und was danach noch gezeichnet wird (`[PC2CoopMarks] marks:filter|hidden=…|ping=…|board=…|event=…|tags=…`).
 
 ### FEAT-141 – Sicherungspunkte mit Abstimmung
 - **Status:** Implemented · **Seit:** 1.12.0

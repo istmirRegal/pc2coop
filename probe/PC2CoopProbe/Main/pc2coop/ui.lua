@@ -96,6 +96,8 @@ function Ui.SetOpen(value)
     if open and value ~= true then closedAt = frames end
     if open ~= (value == true) then emit("ui:open|" .. global.tostring(value == true) .. "|" .. frames) end
     open = value == true
+    -- Visitor mode leaves the mouse free while the window is open (visitor.lua mouseLook).
+    global.pcall(function() global.require("pc2coop.shared").windowOpen = open end)
     if open and session.Available() then session.RefreshFriends() end
     lastState = nil
 end
@@ -489,6 +491,7 @@ local actions = {
             local shared = global.require("pc2coop.shared")
             shared.markHidden = shared.markHidden or {}
             shared.markHidden[arg] = not shared.markHidden[arg] or nil
+            emit("ui:mark-filter|" .. arg .. "|" .. (shared.markHidden[arg] and "hidden" or "shown"))
         end)
         lastState = nil
     end,

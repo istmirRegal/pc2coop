@@ -86,6 +86,10 @@ function Labels.Show(tags, dt)
             positions[i] = Vector3:new(at[1], at[2], at[3])
         end
         for key in global.pairs(smooth) do if not live[key] then smooth[key] = nil end end
+        -- Fewer tags: the widget is emptied first. Whether its data call drops the entries past
+        -- the new end is not known, and a tag that stays after its mark was hidden is just what
+        -- the owner saw (2026-11-22: some marks could not be hidden).
+        if #positions < count then manager:ClearBillboardWidgetData(widgetType(), true) end
         if #positions ~= count then shown = {} end
         manager:SetBillboardWidgetData(widgetType(), positions)
         for i, tag in global.ipairs(tags) do

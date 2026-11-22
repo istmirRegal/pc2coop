@@ -20,6 +20,10 @@ Code: `probe/PC2CoopProbe/ui/UIGameface/js/pc2coop/CoopLayer.js`,
 - **Besonderheiten:** Gameface bricht Knopfreihen in schmalen Spalten unzuverlässig um; lange
   Knöpfe stehen deshalb untereinander (`buttons(items, wide)`, Schnellwahl). Breite 23.5 rem wie
   die Info-Fenster des Spiels; Abstand oben 7.6 rem unter dessen runden Knöpfen.
+- **Seit 2.3.1:** Die Scroll-Kästen (`ScrollBox`) messen auch jede Sekunde und direkt vor jedem
+  Mausrad-Schritt neu; ein ersetzter Inhaltsverweis wird nicht benutzt (Ersatz: Elternelement
+  des eigenen inneren Kastens). Vorher blieb das Rad manchmal an einem alten Ende stehen, bis man
+  den Reiter wechselte.
 
 ### FEAT-111 – Reiter „Multiplayer“ in der Bauleiste
 - **Status:** Replaced (durch FEAT-120, UX-Overhaul P6) · **Seit:** 1.12.0 (beschriftet 1.12.1, außerhalb der TabBar 1.12.2)

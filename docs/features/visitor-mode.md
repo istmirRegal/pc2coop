@@ -59,7 +59,19 @@ Code: `probe/PC2CoopProbe/Main/pc2coop/visitor.lua`, `probe/PC2CoopProbe/Main/pc
 - **Seit 2.2.0:** Leertaste = Hüpfen (`Visitor._Lift`); solange die Figur läuft, lässt der
   Haken auf `ChangeSimulationSpeedSettings` (world.lua, `shared.visitBlocksPause`) das Pausieren
   weg. Q/E drehen die Kamera nicht mehr (`Visitor._MuteRotate`: die Bindungen zeigen auf einen
-  unbelegten Namen und kommen beim Beenden zurück). Offen: Wasser (man läuft darüber).
+  unbelegten Namen und kommen beim Beenden zurück).
+- **Seit 2.3.1:** Wasser ist kein Boden mehr: Becken haben eine Lauffläche der Gäste auf dem
+  Wasser (Navigationsteil mit `IsWater`), die `groundAt` wie das Spiel überspringt; Boden ist
+  der Beckenboden (Physik `Flag_Volume`, wie `VisitorCamera.GetPoolBottom`), Seen über
+  `Flag_Water`. Im Tiefen schwimmt die Figur mit dem Kopf über Wasser (`SWIM` 1,3 m), am Rand
+  steigt sie heraus, kein Hüpfen beim Schwimmen. Kollision (`blocked`): auch Bäume, Deko an
+  Fahrgeschäften und Bahnen (`Flag_Tree`, `Flag_FlatRideScenery`, `Flag_TrackScenery`,
+  `Flag_TrackHull`), fünf Strahlen (über der Stufe, Hüfte, Kopf, zwei seitlich an der Hüfte)
+  statt einem. Der Mauszeiger verschwindet über den UI-Manager des Spiels
+  (`IUIManager:HideCursor`, Priorität Camera; `Visitor._PointerHidden`); `ShowCursor` und
+  `WM_SETCURSOR` der DLL erreichten den selbst gezeichneten Zeiger nicht. Bei offenem
+  Multiplayer-Fenster ist der Maus-Look aus (`shared.windowOpen`). Wasser im Spiel nicht
+  geprüft (der Testpark hat keins), nur mit Unit-Tests.
 
 ### FEAT-164 – Ich-Sicht = Laufmodus des Spiels (V)
 - **Status:** Implemented · **Seit:** 1.13.0 · **Ersetzt:** FEAT-174
@@ -71,6 +83,14 @@ Code: `probe/PC2CoopProbe/Main/pc2coop/visitor.lua`, `probe/PC2CoopProbe/Main/pc
   Kamera-Anforderung erst nach dem Moduswechsel (`toFigure`, sonst setzt das Spiel die
   Kamera zurück – Fehler gefunden und behoben vor 1.13.0). Fährt man aus dem Laufmodus mit,
   bringt das Spiel einen danach zurück in den Laufmodus. UI-Aktion `view`, Taste `v`.
+- **Seit 2.3.1:** Der Laufmodus des Spiels nimmt Tasten und Maus erst, wenn er die Maus über
+  dem Park gesehen hat (`VisitorCamera.Advance`: `api.input.LuaHasMouseFocus` setzt
+  `bInputActive`). Beim Eigner lief man nie los, in der Testkopie schon (dort mit einem
+  QA-Griff auf `InputManager.GetKeyDown` geprüft: 4 m in 1,5 s, auch auf Gras). Eine halbe
+  Sekunde nach dem Start öffnet `checkWalk` dieses Tor wie das Spiel (`nDragType` 3) und
+  schreibt einmal `visitor:walk|gate=…|focus=…|move=…|pad=…|drag=…|state=…` ins Log; hält man
+  eine Lauftaste und die Kamera bewegt sich nicht, einmal `visitor:walk-stuck|…`. Die Ursache
+  beim Eigner ist noch nicht sicher.
 
 ### FEAT-165 – Eingänge wie im Spiel (E)
 - **Status:** Implemented-Untested · **Seit:** 1.13.0

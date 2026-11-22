@@ -1179,34 +1179,54 @@ const buttons = (items, wide) => h('div', { style: { display: 'flex', flexWrap: 
 // scrolling of its own; like the game's ScrollPane this box keeps the offset itself and shows the
 // game's scroll bar (ScrollPanePres - not ScrollPane, which is Focusable and takes focus and input
 // contexts like Panel did). stick: new lines keep it at the bottom (chat) while it was there.
+// The size is measured after every render of the box, again each second, and right before a
+// wheel step: a list that grew without the box rendering (a child re-rendered on its own, or the
+// box was measured before the window had its size) kept an old end, and the wheel stopped there
+// until the tab was changed (owner's test 2026-11-22). A content reference the pane replaced is
+// not used; the parent of our own inner box stands in for it.
 class ScrollBox extends preact.Component {
     constructor() { super(); this.state = { scroll: 0, max: 0, ratio: 1, visible: false }; }
-    componentDidMount() { this.later(); }
+    componentDidMount() { this.later(); this._timer = setInterval(() => this.later(), 1000); }
     componentDidUpdate() { this.later(); }
+    componentWillUnmount() { clearInterval(this._timer); this._content = null; this._inner = null; }
     later() {
         if (this._pending) return;
         this._pending = true;
         requestAnimationFrame(() => { this._pending = false; try { this.measure(); } catch (error) { /* stays as it is */ } });
     }
-    measure() {
-        const el = this._content;
-        if (!el) return;
+    metrics() {
+        let el = this._content;
+        const body = document.body;
+        if (el && body && body.contains && !body.contains(el)) el = null;
+        if (!el && this._inner) el = this._inner.parentElement;
+        if (!el) return null;
         const height = el.getBoundingClientRect().height;
-        const max = Math.max(0, Math.floor(el.scrollHeight - height));
-        const visible = el.scrollHeight > height + 1;
-        const ratio = visible ? Math.max(0.2, Math.min(1, height / el.scrollHeight)) : 1;
-        const atBottom = this.state.scroll >= this.state.max - 2;
-        const scroll = this.props.stick && atBottom ? max : Math.min(this.state.scroll, max);
-        const s = this.state;
-        if (max !== s.max || visible !== s.visible || Math.abs(ratio - s.ratio) > 0.01 || scroll !== s.scroll) this.setState({ max, visible, ratio, scroll });
+        const full = Math.max(el.scrollHeight || 0, this._inner ? this._inner.getBoundingClientRect().height : 0);
+        const visible = full > height + 1;
+        return { max: Math.max(0, Math.floor(full - height)), visible, ratio: visible ? Math.max(0.2, Math.min(1, height / full)) : 1 };
     }
-    setScroll(value) { this.setState({ scroll: Math.max(0, Math.min(this.state.max, value)) }); }
-    onWheel = (e) => { const step = e.deltaY > 0 ? 1 : e.deltaY < 0 ? -1 : 0; this.setScroll(this.state.scroll + step * 4 * remPx()); };
+    measure() {
+        const m = this.metrics();
+        if (!m) return;
+        const s = this.state;
+        const atBottom = s.scroll >= s.max - 2;
+        const scroll = this.props.stick && atBottom ? m.max : Math.min(s.scroll, m.max);
+        if (m.max !== s.max || m.visible !== s.visible || Math.abs(m.ratio - s.ratio) > 0.01 || scroll !== s.scroll) this.setState(Object.assign(m, { scroll }));
+    }
+    setScroll(value, max) { this.setState({ scroll: Math.max(0, Math.min(typeof max === 'number' ? max : this.state.max, value)) }); }
+    onWheel = (e) => {
+        const step = e.deltaY > 0 ? 1 : e.deltaY < 0 ? -1 : 0;
+        let m = null;
+        try { m = this.metrics(); } catch (error) { m = null; }
+        if (m) this.setState({ max: m.max, visible: m.visible, ratio: m.ratio });
+        this.setScroll(this.state.scroll + step * 4 * remPx(), m ? m.max : undefined);
+    };
     onContent = (el) => { this._content = el; };
+    onInner = (el) => { this._inner = el; };
     onBar = (e) => this.setScroll(e && typeof e.value === 'number' ? e.value : this.state.scroll);
     render(props, state) {
         // flexShrink 0: in Gameface every box is flex; without it the children shrank to the box and nothing scrolled.
-        const inner = h('div', { style: Object.assign({ flexShrink: 0, display: 'flex', flexDirection: 'column' }, props.innerStyle || {}) }, props.children);
+        const inner = h('div', { ref: this.onInner, style: Object.assign({ flexShrink: 0, display: 'flex', flexDirection: 'column' }, props.innerStyle || {}) }, props.children);
         if (!ScrollPanePres) return h('div', { style: { flexGrow: 1, overflow: 'hidden' } }, inner);
         return h(ScrollPanePres, { rootClassName: 'pc2coopScroll', modifiers: 'flex1', direction: ScrollDirection.Vertical, contentScroll: state.scroll, scrollBarScroll: state.scroll,
             scrollBarMaxScroll: state.max, scrollBarVisible: state.visible, scrollBarThumbSizeProp: state.ratio, onWheel: this.onWheel,

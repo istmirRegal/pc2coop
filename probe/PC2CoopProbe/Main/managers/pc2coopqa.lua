@@ -210,6 +210,22 @@ Manager.Advance=function(self,delta)
                 end
             end
         end
+        -- The log says what is still drawn after the filter changed (owner's test 2026-11-22: some
+        -- marks could not be hidden; the requests alone did not say which kind).
+        local hiddenKinds={}
+        for kind in global.pairs(hidden) do hiddenKinds[#hiddenKinds+1]=global.tostring(kind) end
+        global.table.sort(hiddenKinds)
+        local hiddenKey=global.table.concat(hiddenKinds,",")
+        if hiddenKey~=(self.hiddenKey or "") then
+            self.hiddenKey=hiddenKey
+            local counts={}
+            for _,p in global.ipairs(pings) do
+                local kind=global.string.match(global.tostring(p.sid),"^(%a+):") or "ping"
+                counts[kind]=(counts[kind] or 0)+1
+            end
+            self.diagnostic.Write("[PC2CoopMarks] marks:filter|hidden=" .. hiddenKey .. "|ping=" .. (counts.ping or 0)
+                .. "|board=" .. (counts.board or 0) .. "|event=" .. (counts.event or 0) .. "|tags=" .. #tags)
+        end
         self.labels.Show(tags,delta)
         self.viz.Update(remote,locked,colour,delta,pings)
         -- Follow another player's camera until the player moves it.

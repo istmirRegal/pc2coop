@@ -74,6 +74,10 @@ gleiches Steam-Konto; geprüft 2026-11-20):
 - **Hauptmenü testen:** Bot-Schritt `inspect:qa:frontend=true` statt `new-test-park` (das Spiel
   bleibt im Hauptmenü). QA-Skripte holen Session und UI dort über
   `require("pc2coop.frontend").Session()` bzw. `.Ui()`.
+- **Ich-Sicht laufen ohne Tastatur:** Der Laufmodus des Spiels liest `InputManager:GetKeyDown`.
+  Im QA-Skript kurz umhüllen (`IM.GetKeyDown = function(self, k) if k == fwd then return true end
+  return orig(self, k) end`, danach `IM.GetKeyDown = rawget`-Wert zurück) und messen, wie weit die
+  Kamera kam (2.3.1: 4 m in 90 Bildern).
 - **Besuch testen:** Im Besuch hält die DLL den Mauszeiger in der Fenstermitte, sobald die
   Testkopie vorne ist – das fängt die Maus des Eigners. Vorher im QA-Skript den Maus-Look
   abschalten: `require("pc2coop.visitor").Init(function(c) if c == "visitor|1|1" then c =
