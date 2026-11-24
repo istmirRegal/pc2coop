@@ -94,12 +94,26 @@ Host-Logik in `probe/PC2CoopProbe/Main/pc2coop/session.lua`.
 - **Technik:** `flatrides.CreateFlatRideEditToken`, `AddFlatRide`, `GetFlatRideEditToken`,
   `RemoveFlatRide`; Abreißen über Menü oder Mehrfachauswahl. Fahrgeschäfte aus Bauplänen gehen
   als Bauplan-Datei (FEAT-072).
+- **Seit 2.3.1 (GitHub-Issue 2):** Edit-Tokens (`CreateFlatRideEditToken`, `GetFlatRideEditToken`,
+  `GetRideStationEditToken`, Tor-Tokens, Pfad-Gruppen-IDs) beginnen keinen neuen Datensatz mehr;
+  `replay.lua` merkt sich nur, welcher Aufruf sie gemacht hat, und nimmt ihn auf, wenn ein
+  aufgezeichneter Aufruf das Token benutzt (`pullToken`). Einen neuen Datensatz beginnt der erste
+  Aufruf einer Bearbeitung (`AddFlatRide`, `MoveFlatRide`, `RemoveFlatRide`, `AddEntranceExit` …),
+  außer er bearbeitet dieselbe Hierarchie (mehrere Fahrgeschäfte auf einmal verschoben). Vorher
+  setzte jede Token-Abfrage dazwischen den Datensatz zurück: in der Testkopie fehlte einem über
+  den Platzier-Modus des Spiels gebauten Fahrgeschäft `AddFlatRide` (der Mitspieler bekam nur
+  einen leeren Rahmen); bei Mehrfach-Verschieben ging nur das letzte Fahrgeschäft raus.
 
 ### FEAT-070 – Ein- und Ausgänge von Fahrgeschäften
 - **Status:** Implemented-Untested · **Seit:** 1.10.0
 - **Technik:** `ridestation.GetRideStationEditToken`, `CreateEntranceExitEditToken`,
   `AddEntranceExit`, `MoveEntranceExit`, `RemoveEntranceExit`,
-  `volumes.CreateMoveObjectPlatformGateJoin`.
+  `volumes.CreateMoveObjectPlatformGateJoin` (Gruppen-ID über `groups`, seit 2.3.1).
+- **Offen (2026-11-24):** In der Testkopie ließ sich ohne echte Maus kein Tor bestätigen – weder
+  über `gate-test` noch über den Tor-Modus des Spiels (`CanCommitPreview` falsch, `bUnknown`,
+  `bGeneric`), an über das Replay wie über den Platzier-Modus gebauten Fahrgeschäften. Die
+  Fehlerzeile `replay:skip|ridestation.GetEntranceExitEditToken` aus dem Issue kam aus
+  `TransitionOut` (Kamera nach dem Platzieren) und ist seit 2.3.1 weg (Tokens nur gemerkt).
 
 ### FEAT-071 – Parkverwaltung
 - **Status:** Implemented · **Seit:** 1.12.0 (Parkname seit 1.4.1)
@@ -111,6 +125,10 @@ Host-Logik in `probe/PC2CoopProbe/Main/pc2coop/session.lua`.
 - **Besonderheiten:** Gleichzeitige Änderungen: Reihenfolge beim Host gilt. Kredite
   gleichzeitig können leicht auseinanderlaufen (bekannte Grenze). In der Testkopie
   bestätigt: Eintrittspreis, Parkname, Kredit, Öffnen/Schließen.
+- **Seit 2.3.1:** Testbetrieb (`attractions.TestAttraction`): das Fahrgeschäft-Fenster des Spiels
+  (`RideUIUtils.ChangeRideStatus`) ruft für „testing“ nur diese Funktion, für „open“/„closed“
+  `OpenAttraction`/`CloseAttraction` (in der Testkopie mitgeschrieben). Wie Öffnen ein Setter:
+  geht auch an den Urheber zurück.
 
 ### FEAT-072 – Achterbahnen und Schienenbahnen als Bauplan
 - **Status:** Implemented · **Seit:** 1.10.0

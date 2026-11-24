@@ -206,9 +206,11 @@ local park = {}
 function park:SetParkName(name) mgmt[#mgmt+1] = "name " .. name end
 local facilities = {}
 function facilities:SetOpen(entity, open) mgmt[#mgmt+1] = "open " .. tostring(entity) .. " " .. tostring(open) end
+local attractions = {}
+function attractions:TestAttraction(entity) mgmt[#mgmt+1] = "test " .. tostring(entity) end
 local apis = {editors = {CreateUndoOperationsHierarchy = function() return newHierarchy() end}, gameterrain = gameterrain,
     volumes = volumes, flatrides = flatrides,
-    park = park, facilities = facilities,
+    park = park, facilities = facilities, attractions = attractions,
     placement = placement, scenery = scenery, CameraModeManager = camera}
 -- The editor: the game hands out the current tool as a Lua object.
 editor = {mode = nil, ui = "Select", edit = "Select", left = 0}
@@ -421,6 +423,12 @@ class SyncTests(unittest.TestCase):
         self.tick(20)
         self.assertEqual(list(self.lua.eval('mgmt').values())[-2:], [f'open {entity} true', 'name Hi'])
         self.assertEqual(len(self.records('sync:cmd|')), 2)
+        # Test mode from the ride window (RideUIUtils.ChangeRideStatus -> TestAttraction).
+        self.lua.execute(f'api.world.GetWorldAPIs().attractions:TestAttraction({entity})')
+        self.assertEqual(self.records('sync:cmd|')[-1], 'sync:cmd|!attractions.TestAttraction(eg9)')
+        self.lua.execute('sync.Receive("K|3|!attractions.TestAttraction(eg9)")')
+        self.tick(20)
+        self.assertEqual(list(self.lua.eval('mgmt').values())[-1], f'test {entity}')
 
 
     def test_path_segment_records_object_and_end_point_and_replays(self):
@@ -539,9 +547,9 @@ class FlatRideTests(unittest.TestCase):
         cmds = self.records('sync:cmd|')
         self.assertEqual(len(cmds), 1)
         batch = cmds[0][len('sync:cmd|'):]
-        self.assertIn('r2=@composite', batch)
-        self.assertIn('flatrides.AddFlatRide(@h,@r2,@r1,n3,b0)', batch)
-        self.assertTrue(batch.endswith('@r2.SetTransform(t60:0:300:0:0:0:1)'), batch)
+        self.assertIn('r1=@composite', batch)
+        self.assertIn('flatrides.AddFlatRide(@h,@r1,@r2,n3,b0)', batch)
+        self.assertTrue(batch.endswith('@r1.SetTransform(t60:0:300:0:0:0:1)'), batch)
         self.lua.execute('rides = {}')
         shifted = batch.replace('SetTransform(t60:', 'SetTransform(t90:')
         self.lua.eval('function(b) sync.Receive("K|1|" .. b) end')(shifted)
@@ -631,6 +639,50 @@ class FlatRideTests(unittest.TestCase):
         self.tick(20)
         self.assertEqual(len(self.lua.eval('rides')), 1)
         self.assertEqual(len(self.records('sync:cmd|')), 1)
+
+    def test_a_token_asked_for_in_between_does_not_lose_the_ride(self):
+        # Test copy 2026-11-24, the game's own placement mode: another ride's token was asked
+        # for between CreateFlatRideEditToken and AddFlatRide; the record began anew and the
+        # batch had no AddFlatRide. Tokens are only noted now and go in when a call takes them.
+        self.lua.execute('''
+            local apis = api.world.GetWorldAPIs()
+            local V, Q, T = require("Vector3"), require("Quaternion"), require("TransformQ")
+            local token = apis.flatrides:CreateFlatRideEditToken("FR_Teacups")
+            apis.flatrides:GetFlatRideEditToken(41)
+            local h = apis.editors:CreateUndoOperationsHierarchy()
+            local c = h:CreateCompositeObject({})
+            apis.flatrides:AddFlatRide(h, c, token, 3, false)
+            apis.flatrides:GetFlatRideEditToken(41)
+            c:SetTransform(T.FromOrPos(Q.Identity, V:new(60, 0, 300)))
+            local wait, preview = api.undo.PreviewChangeList(h:GetFullUndoChangeList())
+            apis.flatrides:GetFlatRideEditToken(41)
+            api.undo.CommitPreview(preview)
+        ''')
+        self.tick()
+        batch = self.records('sync:cmd|')[-1][len('sync:cmd|'):]
+        self.assertEqual(batch, 'r1=@composite;r2=flatrides.CreateFlatRideEditToken(sFR_Teacups);'
+                                'flatrides.AddFlatRide(@h,@r1,@r2,n3,b0);@r1.SetTransform(t60:0:300:0:0:0:1)')
+        # The ride in between is not shared in this fake world: skipped, and nothing more.
+        self.assertEqual(self.records('replay:skip|flatrides.AddFlatRide'), [])
+
+    def test_several_rides_moved_at_once_share_one_record(self):
+        # MultiFeatureMoveMode: a token and MoveFlatRide per ride into one hierarchy and composite
+        # (each token used to start a new record: only the last ride went out).
+        self.lua.execute('''
+            local apis = api.world.GetWorldAPIs()
+            local V, Q, T = require("Vector3"), require("Quaternion"), require("TransformQ")
+            local h = apis.editors:CreateUndoOperationsHierarchy()
+            local c = h:CreateCompositeObject({})
+            for _, e in ipairs({41, 42}) do
+                apis.flatrides:MoveFlatRide(h, c, apis.flatrides:GetFlatRideEditToken(e), 3, false)
+            end
+            c:SetTransform(T.FromOrPos(Q.Identity, V:new(5, 0, 5)))
+            local wait, preview = api.undo.PreviewChangeList(h:GetFullUndoChangeList())
+            api.undo.CommitPreview(preview)
+        ''')
+        self.tick()
+        batch = self.records('sync:cmd|')[-1][len('sync:cmd|'):]
+        self.assertEqual(batch.count('flatrides.MoveFlatRide(@h,@r1,'), 2, batch)
 
     def test_a_repeated_skip_is_logged_once_then_counted(self):
         # A tester's log was mostly the same "replay:skip" line (a ride's edit token of an

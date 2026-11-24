@@ -43,6 +43,9 @@ local partsIn = {}              -- incoming batch parts by id
 local partSerial = 0
 local hierWrapped = global.setmetatable({}, {__mode = "k"})  -- hierarchy method tables we wrapped
 
+local made = global.setmetatable({}, {__mode = "k"})  -- token -> {name, args, entities} that made it
+local groups, groupCount = {}, 0                          -- path join group id -> the same (plain numbers)
+local pullToken
 local function newRecord() return {calls = {}, refs = {}, objects = {}, n = 0} end
 local record = newRecord()
 
@@ -77,7 +80,12 @@ local CHANGELIST_METHODS = {
     gameterrain = {"CreateLake", "CreateWaterfall"},
 }
 -- Builders working on objects they create inside a change list (paths and pools).
--- hierarchy = position of the change-list argument; starts = begins a new record.
+-- hierarchy = position of the change-list argument; starts = begins a new record, unless the
+-- record already edits that same hierarchy (several rides moved at once).
+-- token = an edit token (or a path join group id): only noted; it goes into a record when a
+-- recorded call takes it (pullToken). The game and its menus ask for tokens all the time; a
+-- token asked for in between used to start a new record and lose the edit (test copy
+-- 2026-11-24: a flat ride placed through the game's mode was recorded without AddFlatRide).
 local OBJECT_METHODS = {
     volumes = {
         CreateMoveObjectForVolumeSpline = {hierarchy = 1, starts = true},
@@ -87,20 +95,21 @@ local OBJECT_METHODS = {
     -- Flat rides (FlatRidePlacementMode.CreateNew): token from the ride name, then the ride
     -- is added to a composite object the editor creates on the hierarchy and positions.
     flatrides = {
-        CreateFlatRideEditToken = {starts = true},
-        AddFlatRide = {hierarchy = 1, composite = 2},
-        GetFlatRideEditToken = {starts = true, entities = {1}},
-        MoveFlatRide = {hierarchy = 1, composite = 2},
+        CreateFlatRideEditToken = {token = true},
+        AddFlatRide = {hierarchy = 1, composite = 2, starts = true},
+        GetFlatRideEditToken = {token = true, entities = {1}},
+        MoveFlatRide = {hierarchy = 1, composite = 2, starts = true},
         -- Deleting one ride (radial menu, demolish tool): SelectAndEditComponent.DeleteFlatRide.
-        RemoveFlatRide = {hierarchy = 1},
+        RemoveFlatRide = {hierarchy = 1, starts = true},
     },
     -- Ride entrances and exits (EntranceExitPlacementMode): the gate is previewed through a
     -- path join object and placed relative to the station with UpdatePreviewTransform.
     ridestation = {
-        GetRideStationEditToken = {starts = true, entities = {1}},
-        GetPathJoinPartGroupIDForToken = {keep = true},
-        CreateEntranceExitEditToken = {}, GetEntranceExitEditToken = {},
-        AddEntranceExit = {changelist = 1}, MoveEntranceExit = {changelist = 1}, RemoveEntranceExit = {changelist = 1},
+        GetRideStationEditToken = {token = true, entities = {1}},
+        GetPathJoinPartGroupIDForToken = {token = true},   -- a plain id: taken back only at groups
+        CreateEntranceExitEditToken = {token = true}, GetEntranceExitEditToken = {token = true},
+        AddEntranceExit = {changelist = 1, starts = true}, MoveEntranceExit = {changelist = 1, starts = true},
+        RemoveEntranceExit = {changelist = 1, starts = true},
     },
     placement = {UpdatePreviewTransform = {}},
 }
@@ -121,14 +130,15 @@ local HIER_METHODS = {
     AddVolumeChunkToCompositeObject = {hierarchy = 1, composite = 2, chunks = {3}},
 }
 -- Path joins of ride gates live in the volumes API next to the path builders.
-OBJECT_METHODS.volumes.CreateMoveObjectPlatformGateJoin = {hierarchy = 1}
+OBJECT_METHODS.volumes.CreateMoveObjectPlatformGateJoin = {hierarchy = 1, groups = {2}}
 OBJECT_METHODS.volumes.SetPlatformGateJoinRaycastToGround = {}
 -- Park management: immediate effect, no preview. Value = argument positions that are
 -- entity ids, translated through the stable part id to the shared object id.
 local IMMEDIATE_METHODS = {
     facilities = {SetOpen = {1}, SetShopItemPrice = {1}, SetShopInventorySync = {1}, SetShopItemExtraUsed = {1}},
     pools = {SetPoolName = {1}, SetPoolOpen = {1}},
-    attractions = {OpenAttraction = {1}, CloseAttraction = {1}},
+    -- The ride window's status (RideUIUtils.ChangeRideStatus; TestAttraction seen in the test copy).
+    attractions = {OpenAttraction = {1}, CloseAttraction = {1}, TestAttraction = {1}},
     ridestation = {SetTicketPrice = {1}, SetSelectedTicketType = {1}, SetTicketCustomMinPrice = {1},
         SetTicketCustomMaxPrice = {1}, SetTicketCustomMinQueue = {1}, SetTicketCustomMaxQueue = {1}},
     park = {SetParkName = {}, SetParkEntranceAdultTicketPrice = {}, SetParkEntrancePriceState = {},
@@ -150,6 +160,7 @@ local function encodeScalar(value, ctx)
     local kind = global.type(value)
     if value == nil then return "_" end
     if ctx.refs and ctx.refs[value] then return "@r" .. ctx.refs[value] end
+    if ctx.pull and (kind == "userdata" or kind == "table") and made[value] then return ctx.pull(value, made[value]) end
     if ctx.operation ~= nil and value == ctx.operation then return "@op" end
     if kind == "number" then return "n" .. fmt(value) end
     if kind == "boolean" then return value and "b1" or "b0" end
@@ -189,6 +200,12 @@ encode = function(value, ctx, position)
     if ctx.hierarchyAt and position == ctx.hierarchyAt then return "@h" end
     if ctx.changeListAt and position == ctx.changeListAt then return "@cl" end
     if ctx.operation ~= nil and value == ctx.operation then return "@op" end
+    if ctx.groupsAt and ctx.groupsAt[position] and ctx.pull and groups[value] and not (ctx.refs and ctx.refs[value]) then
+        return ctx.pull(value, groups[value])
+    end
+    if ctx.pull and global.type(value) == "table" and made[value] and not (ctx.refs and ctx.refs[value]) then
+        return ctx.pull(value, made[value])
+    end
     if plainTable(value, ctx) then return encodeTable(value, ctx, {n = 0}) end
     return encodeScalar(value, ctx)
 end
@@ -348,6 +365,16 @@ local function tableRef(t)
     end
 end
 
+-- A token a recorded call takes: the call that made it goes into the record first (tokens it
+-- took itself before it), then the token is a reference like any other result.
+pullToken = function(value, entry)
+    local text = encodeCall(entry.name, entry.args, {refs = record.refs, pull = pullToken}, entry.entities)
+    record.n = record.n + 1
+    record.refs[value], record.objects[record.n] = record.n, value
+    record.calls[#record.calls+1] = "r" .. record.n .. "=" .. text
+    return "@r" .. record.n
+end
+
 local function onCall(name, s, self, args, results)
     if s.kind == "immediate" then
         send("!" .. encodeCall(name, args, {}, s.entities))
@@ -369,8 +396,28 @@ local function onCall(name, s, self, args, results)
         if history[#history] ~= text and #history < 2000 then history[#history+1] = text end
         return
     end
-    -- A delete takes all selected rides into one record; otherwise each ride starts its own.
-    if s.starts and not demolishing then record = newRecord() end
+    if s.token then
+        -- Checked now (an object that is not shared is skipped as before), recorded on use.
+        local value = results[1]
+        if value == nil then return end
+        encodeCall(name, args, {pull = function() return "@r0" end}, s.entities)
+        local entry = {name = name, args = args, entities = s.entities}
+        if global.type(value) == "number" then
+            if not groups[value] then groupCount = groupCount + 1 end
+            if groupCount > 500 then groups, groupCount = {}, 1 end
+            groups[value] = entry
+        else
+            made[value] = entry
+        end
+        return
+    end
+    -- A delete takes all selected rides into one record; otherwise each edit of a hierarchy
+    -- starts its own (several rides moved at once share one).
+    local h = s.hierarchy and args[s.hierarchy]
+    if s.starts and not demolishing and not (h ~= nil and global.rawequal(record.h, h)) then
+        record = newRecord()
+        record.h = h
+    end
     local composite = s.composite and args[s.composite]
     if composite ~= nil and not record.refs[composite] then
         -- Created by the hierarchy itself (not an API call): recreate it on replay.
@@ -395,12 +442,11 @@ local function onCall(name, s, self, args, results)
         record.outline[record.refs[composite]] = true
     end
     local ctx = {refs = record.refs, hierarchyAt = s.hierarchy, changeListAt = s.changelist,
-        volumesAt = s.volumesAt, chunksAt = s.chunksAt}
+        volumesAt = s.volumesAt, chunksAt = s.chunksAt, groupsAt = s.groupsAt, pull = pullToken}
     if s.kind == "operation" then ctx.operation = args[1] end
     local text = encodeCall(name, args, ctx, s.entities)
     local resultType = global.type(results[1])
-    -- keep: plain results (ids) that later calls take back, e.g. a ride's path join group.
-    if s.kind == "object" and (resultType == "userdata" or resultType == "table" or (s.keep and results[1] ~= nil)) then
+    if s.kind == "object" and (resultType == "userdata" or resultType == "table") then
         record.n = record.n + 1
         record.refs[results[1]], record.objects[record.n] = record.n, results[1]
         text = "r" .. record.n .. "=" .. text
@@ -462,11 +508,12 @@ function Replay.Install()
     end
     for key, methods in global.pairs(OBJECT_METHODS) do
         for method, s in global.pairs(methods) do
-            local set
+            local set, groupSet
             if s.entities then set = {}; for _, i in global.ipairs(s.entities) do set[i] = true end end
+            if s.groups then groupSet = {}; for _, i in global.ipairs(s.groups) do groupSet[i] = true end end
             try(key, method, {kind = "object", hierarchy = s.hierarchy, starts = s.starts, composite = s.composite,
-                changelist = s.changelist, keep = s.keep, entities = set, tables = s.tables, brush = s.brush,
-                outline = s.outline, unsupported = s.unsupported})
+                changelist = s.changelist, token = s.token, groupsAt = groupSet, entities = set, tables = s.tables,
+                brush = s.brush, outline = s.outline, unsupported = s.unsupported})
         end
     end
     for key, methods in global.pairs(IMMEDIATE_METHODS) do

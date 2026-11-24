@@ -258,6 +258,12 @@ class OrderTests(SessionTests):
         finals = {sid: self.last_k(sid)[-1] for sid in ('100', '200', '300')}
         self.assertEqual(len(set(finals.values())), 1, finals)
 
+    def test_ride_test_mode_is_a_setter_like_open_and_close(self):
+        self.peers['200'].local_change('sync:cmd|!attractions.TestAttraction(eS1_0_1)')
+        self.pump(6)
+        for sid in ('100', '200', '300'):
+            self.assertEqual(self.last_k(sid), ['!attractions.TestAttraction(eS1_0_1)'], sid)
+
     def test_additive_calls_are_not_applied_twice_by_their_author(self):
         self.peers['200'].local_change('sync:cmd|!money.TakeLoan(n5)')
         self.pump(6)

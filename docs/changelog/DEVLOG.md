@@ -3,6 +3,32 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-11-24 – 2.3.1: Fahrgeschäfte aufzeichnen, Testbetrieb (GitHub-Issue #2, weitere Punkte)
+
+- Testkopie, Fahrgeschäft über den Platzier-Modus des Spiels (`FlatRidePlacement`, eigener Commit,
+  `FeaturePlaced`): gebaut, aber aufgezeichnet als `GetFlatRideEditToken(<anderes Fahrgeschäft>)`,
+  Terrain-Flags, leerer Composite, Transform – `replay:skip|flatrides.AddFlatRide|unsupported
+  argument userdata`. Zwischen `CreateFlatRideEditToken` und `AddFlatRide` fragte jemand nach dem
+  Token eines anderen Fahrgeschäfts; `starts` an Token-Abfragen begann den Datensatz neu. Der
+  Mitspieler hätte nur einen leeren Rahmen bekommen – passt zu „flat rides do not arrive“.
+- Neu: Token-Abfragen und -Erzeuger (`token = true`) werden nur gemerkt (schwache Tabelle `made`,
+  Gruppen-IDs als Zahlen nur an `groups`-Stellen) und mit `pullToken` aufgenommen, wenn ein
+  aufgezeichneter Aufruf sie benutzt. `starts` sitzt an den ersten Bearbeitungs-Aufrufen und
+  beginnt keinen neuen Datensatz, solange dieselbe Hierarchie bearbeitet wird
+  (Mehrfach-Verschieben: vorher ging nur das letzte Fahrgeschäft raus).
+- Ein- und Ausgänge: Die Fehlerzeile aus dem Issue kam aus `TransitionOut` (Kamera); im Tor-Modus
+  fragt das Spiel den Stations-Token nur zweimal ab (gezählt). Ein Tor ließ sich ohne Maus nicht
+  bestätigen (`bUnknown`, `bGeneric`), auch nicht nach `FlagStationForRezoning` (das tut
+  `FeaturePlaced`, das Replay nicht) – FEAT-070 bleibt ungeprüft.
+- Status des Fahrgeschäfts: Mit umhüllten API-Tabellen mitgeschrieben, was
+  `RideUIUtils.ChangeRideStatus` aufruft: „closed“ `attractions.CloseAttraction`, „open“
+  `OpenAttraction` (beide übertragen), „testing“ `attractions.TestAttraction` – fehlte, jetzt in
+  `IMMEDIATE_METHODS` und als Setter in session.lua.
+- Personal und Maskottchen: nicht gebaut (Spiel hat `Editors.Staff.StaffPlacementMode`).
+- Unit-Tests: Token dazwischen, Mehrfach-Verschieben, Testbetrieb (Sync und Sitzung).
+- Im Spiel noch nicht geprüft: der neue Build. Die Testkopie stand beim Bauen auf „Planet
+  Coaster 2 beenden?“ (Klick darauf blieb ohne Wirkung, solange der Tor-Modus offen war).
+
 ## 2026-11-24 – 2.3.1: DLC-Schutz für Fahrgeschäfte (GitHub-Issue #2)
 
 - Bericht eines Testers mit zwei echten PCs (2.3.0, Host mit allen DLC, Gast ohne Bit 256):

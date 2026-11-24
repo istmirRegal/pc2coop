@@ -25,6 +25,10 @@ Besuchen und Markierungen nach dem Test des Eigners.
   hat, wird nicht mehr gebaut – wie bisher schon Szenerie. Das Platzieren bricht ab, und du siehst,
   wem das DLC fehlt. Kommt trotzdem eins an, baut das Spiel des Mitspielers es nicht (vorher konnte
   es abstürzen). Danke für den Bericht mit zwei PCs aus einem GitHub-Issue!
+- **Ebene Fahrgeschäfte kamen manchmal nicht an:** Fragte das Spiel beim Platzieren nebenbei nach
+  einem anderen Fahrgeschäft, ging das neue verloren. Verschiebst du mehrere Fahrgeschäfte auf
+  einmal, kommen jetzt alle an, nicht nur das letzte.
+- **Testbetrieb** eines Fahrgeschäfts wird jetzt übertragen, wie Öffnen und Schließen.
 
 ## 2.3.0 – 2026-11-22
 

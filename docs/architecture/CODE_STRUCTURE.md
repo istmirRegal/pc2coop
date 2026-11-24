@@ -30,7 +30,7 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 |---|---|---|---|
 | `session.lua` | 2540 | Sitzung: Lobby, Beitritt, Rollen, Host-Autorität, alle Spieler-Nachrichten, Team, Besuch-Netz | `Session.Init`, `Session.Tick`, `Session.OnSyncLine`, `Session.Host`, `Session.JoinFriend`, `Session.Answer`, `Session.View`, `Session.Leave`, `Session.Resync`, `Session.BuyPick`, `Session.Rate`, `Session.Emote` |
 | `sync.lua` | 980 | Szenerie-Sync, Halten, Undo-Sperre, Anwenden fremder Teile | `Sync.Init`, `Sync.Tick`, `Sync.Receive`, `Sync.LocalPart`, `Sync.GidToEntity`, `Sync.EntityToGid`, `Sync.SetRemoteLocks`, `Sync.MayUndo`, `Handlers.BeforeCommit`, `Handlers.AfterCommit`, `Handlers.AfterUndo` |
-| `replay.lua` | 760 | Whitelist-Replay von Editor-Aufrufen (Gelände, Wege, Stempel, Seen, Löschen) | `Replay.Install`, `Replay.OnPreview`, `Replay.OnCommit`, `Replay.OnCancel`, `Replay.Apply`, `Replay.Split`, `Replay.Remap` |
+| `replay.lua` | 808 | Whitelist-Replay von Editor-Aufrufen (Gelände, Wege, Stempel, Seen, Löschen) | `Replay.Install`, `Replay.OnPreview`, `Replay.OnCommit`, `Replay.OnCancel`, `Replay.Apply`, `Replay.Split`, `Replay.Remap` |
 | `rides.lua` | 450 | Bahnen als Bauplan-Dateien | `Rides.Install`, `Rides.Tick`, `Rides.Apply`, `Rides.Editing`, `Rides.ValidKey`, `Rides.ValidFile`, `Rides.FileReady` |
 | `dlc.lua` | 150 | DLC von Fahrgeschäften: Platzier-Modi des Spiels, Prüfung vor dem Bauen fremder Fahrgeschäfte (ADR-025) | `Dlc.Install`, `Dlc.AssertOwned`, `Dlc.Need`, `Dlc.Unowned`, `Dlc.Missing`, `Dlc.Or`, `Dlc.And` |
 | `capture.lua` | 120 | Hooks am Szenerie-Editor (`api.undo.CommitPreview` ummantelt) | `Capture.Install`, `Capture.InstallSelect` |

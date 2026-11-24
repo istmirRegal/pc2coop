@@ -986,7 +986,8 @@ local function hostChange(sid, f)
         local i, n = global.string.match(f[2], "^~[%w]+%.(%d+)%.(%d+)~")
         if #f[2] <= 3000 and not Session._RefuseContent(sid, global.tonumber(f[3]), i ~= nil and i ~= n) then
             local method = global.string.match(f[2], "^![%w_]+%.([%w_]+)%(")
-            local setter = method and (global.string.match(method, "^Set") or method == "OpenAttraction" or method == "CloseAttraction")
+            local setter = method and (global.string.match(method, "^Set") or method == "OpenAttraction" or method == "CloseAttraction"
+                or method == "TestAttraction")
             if setter and sid ~= me then deliver(others(nil, "K|" .. f[2]))
             else deliver(others(sid, "K|" .. f[2])) end
         end
