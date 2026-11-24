@@ -192,6 +192,7 @@ const EXACT = {
 
     // Toasts and log lines without names (Lua)
     'Eine Änderung konnte hier nicht übernommen werden.': 'A change could not be applied here.',
+    'Nicht gebaut: ein Fahrgeschäft aus einem DLC, das du nicht hast.': 'Not built: a ride from a DLC you do not have.',
     'Rückgängig geht nur für deinen eigenen letzten Schritt - der neueste hier stammt von einem Mitspieler.':
         'Undo only works for your own last step – the latest one here is another player’s.',
     'Nur der Host ändert das Spieltempo (Sitzungsregel).': 'Only the host changes the game speed (session rule).',
@@ -394,6 +395,7 @@ function englishTexts(tr) {
         [/^Die Sitzung konnte nicht erstellt werden \(Steam-Code (.+)\)\.$/, (m, code) => 'The session could not be created (Steam code ' + code + ').'],
         [/^Die übertragene Park-Datei ist ungültig \((.+)\)\.$/, (m, why) => 'The park file that arrived is invalid (' + why + ').'],
         [/^Nicht gebaut: das Objekt ist aus einem DLC, das (.+) nicht hat\.$/, (m, who) => 'Not built: the object is from a DLC that ' + who + ' does not have.'],
+        [/^Nur bei dir: die Bahn ist aus einem DLC, das (.+) nicht hat\.$/, (m, who) => 'Only in your park: the ride is from a DLC that ' + who + ' does not have.'],
         [/^(.+) wurde nicht zugelassen$/, (m, who) => who + ' was not admitted'],
         [/^Alle einverstanden: zurück auf (.+)$/, (m, cp) => 'Everyone agreed: back to ' + tr(cp)],
         [/^Änderung von (.+) zurückgenommen: (.+)$/, (m, who, why) => named(who) + '’s change undone: ' + tr(why)],

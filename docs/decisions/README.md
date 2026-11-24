@@ -35,6 +35,7 @@ betrifft, eine Alternative bewusst verworfen wurde oder der Eigner eine Richtung
 | [ADR-022](ADR-022-englisch-nach-spielsprache.md) | Englisch nach der Sprache des Spiels | Akzeptiert | 2026-11-21 |
 | [ADR-023](ADR-023-eine-zip-mit-setup-fuer-alle-plattformen.md) | Eine ZIP mit Setup.exe für GitHub, Nexus und Vortex | Teilweise ersetzt (ADR-024) | 2026-11-22 |
 | [ADR-024](ADR-024-setup-als-eigener-download.md) | Setup als eigener Download, die ZIP ohne Programme | Akzeptiert | 2026-11-22 |
+| [ADR-025](ADR-025-dlc-schutz-fuer-fahrgeschaefte.md) | DLC-Schutz für Fahrgeschäfte über die Prüfung des Spiels | Akzeptiert | 2026-11-24 |
 
 ## Vorlage
 

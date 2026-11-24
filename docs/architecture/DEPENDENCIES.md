@@ -30,15 +30,18 @@ Nach einem Spiel-Update zuerst diese prüfen (`docs/development/TESTING.md`, Abs
 pc2coopqa (Park-Manager) → qa, diagnostic, live, sync, session, labels, viz, recorder, menu, ui
 frontend  → diagnostic, session, ui
 session   → world, shared, board, rides, shop, sync, visitor ⇢ figure
-sync      → replay, rides, recorder, shared, visitor, world
+sync      → replay, rides, dlc, recorder, shared, visitor, world
 capture   → sync
 ui        → parks, shop, sync, visitor, world ⇢ board
 visitor   → figure, shop, world
 viz       → shared ⇢ figure
 world     → shared
+replay    → dlc
+rides     → dlc, shared
+dlc       → shared
 menu      → recorder
 qa        → (fast alles, nur Dev-Flag)
-board, figure, shop, parks, labels, diagnostic, replay, rides, recorder, introspect, live, shared → nichts aus pc2coop
+board, figure, shop, parks, labels, diagnostic, recorder, introspect, live, shared → nichts aus pc2coop
 ```
 
 Regeln:
@@ -60,6 +63,7 @@ Kritische Ketten, die beim Ändern beachtet werden müssen:
 | Nachrichtenformat in `session.lua` | `docs/architecture/NETWORKING.md`, `tests/test_session_lua.py`, Versionsprüfung FEAT-029 (alte Gäste) |
 | `Sync.Receive` / `Handlers.*` | FEAT-060–081, `tests/test_sync_lua.py`, `tests/test_editor_sync_lua.py` |
 | Whitelist in `replay.lua` | ADR-005, FEAT-065–071 |
+| Platzier-Modi des Spiels (`Editors.*._CommitPreview`), `api.content.GetUnownedMask` | `dlc.lua` (Liste `MODES`), ADR-025, `tests/test_dlc_lua.py` |
 | `ui.lua`-Zustand | `CoopLayer.js` (liest die Felder), `docs/ui-ux/UI_INVENTORY.md` |
 | Tasten in `native/steam_net.cpp` | FEAT-195, `Visitor.OnKey`, `Session`-Ereignis `key:v` |
 | Paketinhalt | `tools/package_release.py` `check()`, ADR-009, ADR-010 |

@@ -170,6 +170,7 @@ function H.CreateCompositeObject(self, opts)
     c.AlignCompositeRotation = function() end
     c.SetCompositeOriginToOBBCentre = function(me) me.origin = true end
     c.Destroy = function(me) me.destroyed = true end
+    c.GetRequiredDLC = function(me) return rideDlc[me.ride or ""] or 0 end
     self.composites = self.composites or {}
     table.insert(self.composites, c)
     return c
@@ -241,6 +242,9 @@ api = {undo = undo, world = {GetWorldAPIs = function() return apis end},
         return out
     end}}
 api.ui2 = {}
+-- DLC (dlc.lua): rides by name; this game owns what is in owned.
+rideDlc, owned = {}, 0xFFFF
+api.content = {GetUnownedMask = function(mask) return mask & ~owned end}
 game = {parts = parts, newHierarchy = newHierarchy, camera = camera}
 '''
 
@@ -251,7 +255,7 @@ class SyncTests(unittest.TestCase):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(FAKE_GAME)
         self.lua.execute('records = {}')
-        for name in ('shared', 'world', 'rides', 'visitor'):
+        for name in ('shared', 'dlc', 'world', 'rides', 'visitor'):
             source = (SOURCE.parent / f'{name}.lua').read_text(encoding='utf8')
             self.lua.eval('function(n, s) package.preload["pc2coop." .. n] = function() return assert(load(s, n, "t", _G))() end end')(name, source)
         recorder = (SOURCE.parent / 'recorder.lua').read_text(encoding='utf8')
@@ -545,6 +549,41 @@ class FlatRideTests(unittest.TestCase):
         self.assertEqual(list(self.lua.eval('rides').values()), ['FR_Teacups 90,300'])
         self.assertEqual(len(self.records('sync:cmd|')), 1)
 
+
+    def flat_ride_batch(self, name):
+        self.lua.eval('''function(name)
+            local apis = api.world.GetWorldAPIs()
+            local V, Q, T = require("Vector3"), require("Quaternion"), require("TransformQ")
+            local token = apis.flatrides:CreateFlatRideEditToken(name)
+            local h = apis.editors:CreateUndoOperationsHierarchy()
+            local c = h:CreateCompositeObject({})
+            apis.flatrides:AddFlatRide(h, c, token, 3, false)
+            c:SetTransform(T.FromOrPos(Q.Identity, V:new(60, 0, 300)))
+            local wait, preview = api.undo.PreviewChangeList(h:GetFullUndoChangeList())
+            api.undo.CommitPreview(preview)
+        end''')(name)
+        self.tick()
+        return self.records('sync:cmd|')[-1][len('sync:cmd|'):]
+
+    def test_a_flat_rides_dlc_goes_with_its_change(self):
+        self.lua.execute('rideDlc.FR_Dlc = 256')
+        batch = self.flat_ride_batch('FR_Dlc')
+        self.assertTrue(batch.endswith('|256'), batch)
+        self.assertNotIn('|', self.flat_ride_batch('FR_Teacups'))
+
+    def test_a_ride_this_game_does_not_own_is_left_out_not_retried(self):
+        self.lua.execute('rideDlc.FR_Dlc = 256')
+        dlc = self.flat_ride_batch('FR_Dlc').rsplit('|', 1)[0]
+        base = self.flat_ride_batch('FR_Teacups')
+        self.lua.execute('rides = {}; owned = 1')
+        # Three edits in one run; the middle one is a ride this game does not own.
+        for seq, batch in ((1, base), (2, dlc), (3, base.replace('t60:', 't90:'))):
+            self.lua.eval('function(s, b) sync.Receive("K|" .. s .. "|" .. b) end')(seq, batch)
+        self.tick(80)
+        self.assertEqual(sorted(self.lua.eval('rides').values()), ['FR_Teacups 60,300', 'FR_Teacups 90,300'])
+        self.assertEqual(self.records('sync:dlc-missing|'), ['sync:dlc-missing|2|256'])
+        self.assertEqual(self.records('sync:desync|'), [])
+        self.assertEqual(self.lua.eval('sync.Stats().inbound'), 0)
 
     def test_deleted_rides_are_replayed_as_a_demolition(self):
         self.lua.execute('''

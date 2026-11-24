@@ -21,6 +21,7 @@
 -- Long batches travel in parts: ~<id>.<i>.<n>~<text> (put together before replay).
 local global = _G
 local Replay = {}
+local Dlc = global.require("pc2coop.dlc")
 
 local emit = function() end
 local isOurs = function() return false end
@@ -611,10 +612,14 @@ end
 
 function Replay.OnCancel(token) finish(token) end
 
--- Local preview committed: returns the batch to send, or nil.
+-- Local preview committed: returns the batch to send (or nil) and the DLC its rides need.
 function Replay.OnCommit(token)
     local rec = finish(token)
-    if not rec or #rec.calls == 0 then return nil end
+    if not rec or #rec.calls == 0 then return nil, 0 end
+    local need = 0
+    for n, object in global.pairs(rec.objects) do
+        if rec.composites and rec.composites[n] then need = Dlc.Or(need, Dlc.Need(object)) end
+    end
     -- Objects positioned directly by the editor (path end point): the editor moves them
     -- before its setters recompute the shape, so the position goes right after creation.
     local positions, placed = {}, {}
@@ -647,8 +652,8 @@ function Replay.OnCommit(token)
     end
     for _, p in global.ipairs(placed) do calls[#calls+1] = p end
     local batch = global.table.concat(calls, ";")
-    if #batch > MAX_BATCH then emit("replay:batch-too-large|" .. #batch); return nil end
-    return batch
+    if #batch > MAX_BATCH then emit("replay:batch-too-large|" .. #batch); return nil, need end
+    return batch, need
 end
 
 local function splitArgs(text)
@@ -675,6 +680,7 @@ function Replay.Apply(batches, commit, begin, finish)
         local done = assemble(batch)
         if done then whole[#whole+1] = done end
     end
+    local built = {}   -- composites made here (rides): checked for DLC before any commit
     for _, batch in global.ipairs(whole) do
         local ctx = {refs = {}, hierarchy = getHierarchy, operation = getOperation}
         for text in global.string.gmatch(batch, "[^;]+") do
@@ -685,11 +691,14 @@ function Replay.Apply(batches, commit, begin, finish)
             if tableRefN then
                 ctx.refs[global.tonumber(tableRefN)] = {}
             elseif compositeRef then
-                ctx.refs[global.tonumber(compositeRef)] = getHierarchy():CreateCompositeObject({})
+                local composite = getHierarchy():CreateCompositeObject({})
+                ctx.refs[global.tonumber(compositeRef)] = composite
+                built[#built+1] = composite
             elseif demolishRef then
                 ctx.refs[global.tonumber(demolishRef)] = getHierarchy():CreateCompositeObject({bDemolishOnly = true})
             elseif text == "@preview" then
                 global.assert(begin and not livePreview, "unexpected preview marker")
+                Dlc.AssertOwned(built)
                 if volumeBlock then getHierarchy():EndVolumeModificationsBlock(); volumeBlock = false end
                 livePreview = begin(getHierarchy():GetFullUndoChangeList())
             elseif objectRef then
@@ -733,11 +742,13 @@ function Replay.Apply(batches, commit, begin, finish)
                     -- The editor sets this on the hierarchy directly (not an API call).
                     global.pcall(function() getHierarchy():SetErrorOnPathMergeUnchangedModifyVolumes(not values[6]) end)
                 end
-                if (spec[name] or {}).kind == "changelist" then commit(result) end
+                if (spec[name] or {}).kind == "changelist" then Dlc.AssertOwned(built); commit(result) end
             end
         end
     end
     if volumeBlock then hierarchy:EndVolumeModificationsBlock() end
+    -- A ride from a DLC this game does not own is never committed (dlc.lua).
+    Dlc.AssertOwned(built)
     -- Paths: the editor lets terrain follow the path only at commit (TryCommitPreview).
     if usedVolumes then hierarchy:SetPerformTerrainModificationsModifyVolumes(true) end
     if livePreview then finish(livePreview)

@@ -30,8 +30,9 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 |---|---|---|---|
 | `session.lua` | 2540 | Sitzung: Lobby, Beitritt, Rollen, Host-Autorität, alle Spieler-Nachrichten, Team, Besuch-Netz | `Session.Init`, `Session.Tick`, `Session.OnSyncLine`, `Session.Host`, `Session.JoinFriend`, `Session.Answer`, `Session.View`, `Session.Leave`, `Session.Resync`, `Session.BuyPick`, `Session.Rate`, `Session.Emote` |
 | `sync.lua` | 980 | Szenerie-Sync, Halten, Undo-Sperre, Anwenden fremder Teile | `Sync.Init`, `Sync.Tick`, `Sync.Receive`, `Sync.LocalPart`, `Sync.GidToEntity`, `Sync.EntityToGid`, `Sync.SetRemoteLocks`, `Sync.MayUndo`, `Handlers.BeforeCommit`, `Handlers.AfterCommit`, `Handlers.AfterUndo` |
-| `replay.lua` | 725 | Whitelist-Replay von Editor-Aufrufen (Gelände, Wege, Stempel, Seen, Löschen) | `Replay.Install`, `Replay.OnPreview`, `Replay.OnCommit`, `Replay.OnCancel`, `Replay.Apply`, `Replay.Split`, `Replay.Remap` |
-| `rides.lua` | 430 | Bahnen als Bauplan-Dateien | `Rides.Install`, `Rides.Tick`, `Rides.Apply`, `Rides.Editing`, `Rides.ValidKey`, `Rides.ValidFile`, `Rides.FileReady` |
+| `replay.lua` | 760 | Whitelist-Replay von Editor-Aufrufen (Gelände, Wege, Stempel, Seen, Löschen) | `Replay.Install`, `Replay.OnPreview`, `Replay.OnCommit`, `Replay.OnCancel`, `Replay.Apply`, `Replay.Split`, `Replay.Remap` |
+| `rides.lua` | 450 | Bahnen als Bauplan-Dateien | `Rides.Install`, `Rides.Tick`, `Rides.Apply`, `Rides.Editing`, `Rides.ValidKey`, `Rides.ValidFile`, `Rides.FileReady` |
+| `dlc.lua` | 150 | DLC von Fahrgeschäften: Platzier-Modi des Spiels, Prüfung vor dem Bauen fremder Fahrgeschäfte (ADR-025) | `Dlc.Install`, `Dlc.AssertOwned`, `Dlc.Need`, `Dlc.Unowned`, `Dlc.Missing`, `Dlc.Or`, `Dlc.And` |
 | `capture.lua` | 120 | Hooks am Szenerie-Editor (`api.undo.CommitPreview` ummantelt) | `Capture.Install`, `Capture.InstallSelect` |
 | `visitor.lua` | 660 | Besucher-Modus: Kamera, Figur, Steuerung, Ich-Sicht, Eingänge, Läden, Mitfahren | `Visitor.Start`, `Visitor.Stop`, `Visitor.Tick`, `Visitor.OnKey`, `Visitor.OnMouse`, `Visitor.ToggleView`, `Visitor.Interact`, `Visitor.Hint`, `Visitor.Shop`, `Visitor.Pick`, `Visitor.Ate`, `Visitor.Ride`, `Visitor.Rides` |
 | `figure.lua` | 330 | animierte Gast-Figur (`api.entity.CompilePrefab`), Aussehen | `Figure.New`, `Figure.OwnLook`, `Figure.FromAvatar`, `Figure.LookText`, `Figure.ParseLook`, `Figure.Gait`, `Figure.Available` |
@@ -80,6 +81,7 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 | `tests/test_join_security_lua.py` | Beitritt, Freigabe, Ablehnung |
 | `tests/test_sync_lua.py`, `tests/test_editor_sync_lua.py`, `tests/test_capture_lua.py` | Szenerie-Sync, Replay, Erfassung |
 | `tests/test_rides_lua.py` | Bahnen |
+| `tests/test_dlc_lua.py` | DLC von Fahrgeschäften, Platzier-Modi wie im Spiel (ADR-025) |
 | `tests/test_visitor_lua.py`, `tests/test_figure_lua.py`, `tests/test_shop_lua.py` | Besucher-Modus |
 | `tests/test_presence_extras_lua.py`, `tests/test_coop_play_lua.py` | Anwesenheit, Team-Funktionen |
 | `tests/test_ui_lua.py` | Oberflächen-Zustand und Aktionen |

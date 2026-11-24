@@ -3,6 +3,41 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-11-24 – 2.3.1: DLC-Schutz für Fahrgeschäfte (GitHub-Issue #2)
+
+- Bericht eines Testers mit zwei echten PCs (2.3.0, Host mit allen DLC, Gast ohne Bit 256):
+  Szenerie und Bahnen kommen an, ein DLC-Fahrgeschäft des Hosts lässt den Gast abstürzen; der
+  Content Guard prüfte nur `scenery:GetRequiredDLCForPart`. Seine anderen Punkte (Weg 2 kommt
+  nicht an, Ein-/Ausgänge, Testmodus, Personal) brauchen das Log des Gastes – offen.
+- Das Spiel prüft DLC selbst in `SingleFeatureUndoablePlacementModeBase._CommitPreview`
+  (`cMoveObject:GetRequiredDLC`, `api.content.GetUnownedMask`, `OpenDLCPopup`, `SetCancelMode`;
+  entschlüsselte Skripte). `Object.class` kopiert Methoden beim Anlegen in die Klasse: jede
+  Klasse (`dlc.lua` `MODES`, Namen aus gameeditormodes) wird einzeln ummantelt, die Bauplan-Klasse
+  ruft die Basis auf (nur einmal geprüft). `rides:GetRequiredDLC(ride)` für Bahnen.
+- Drei Stellen (ADR-025): Bauender (Spiel-Abbruch, unser Hinweis statt Shop-Fenster), Host
+  (`cmd|…|dlc`, `ride|…|dlc`), Empfänger (`Dlc.AssertOwned` vor jedem Commit, Fehler
+  `dlc-missing:<bits>`; in sync.lua nie wiederholt, ein Lauf von `K` wird dafür einzeln
+  abgespielt).
+- Gefunden: Die Gast-Seite nahm bei `ride` das letzte Feld als Datei; jetzt das dritte.
+- session.lua ist an der Grenze von 200 lokalen Namen: neue Hilfen sind Felder von `Session`.
+- Unit-Tests: `tests/test_dlc_lua.py` (Platzier-Modi nachgebaut wie im Spiel), Sitzung, Sync, Bahnen.
+- Testkopie (Build 2.3.1 mit diesem Stand): `sync:dlc-checks|6` (alle sechs Modi ummantelt).
+  `GetRequiredDLC` der Composite: FR_Teacups 0, FR_Ballista/FR_HorrorHeights 256 (PDLC6, das Bit
+  aus dem Issue), FR_Strike/FR_Whirlpool 8 (PDLC1); `ContainsRides` wahr. Bits laut
+  `api.content`: Preorder 2, Deluxe 4, PDLC1–6 = 8–256, `DLC_AllStoreContent` 510. Die Testkopie
+  selbst besitzt kein DLC (`IsDLCOwned` überall falsch, UI-Maske 0) – deshalb für den Test
+  „besitzt alles, nur Kim fehlt 256“ nachgestellt: Kim (nur Grundspiel) per `hello`, Platzier-Modus
+  des Spiels mit FR_Ballista, `_CommitPreview` → `sync:dlc-refused|256|Kim`, Hinweis, Modus danach
+  „Select“, keine Station gebaut, kein Shop-Fenster (Bild). Empfänger: Batch mit FR_Ballista bei
+  „besitzt nichts“ → `dlc-missing:256`, nicht bestätigt; FR_Teacups geht durch.
+- Fund: `/` rechnet im Lua des Spiels mit 32-Bit-Kommazahlen (`2147483647 / 2` = `1.073742e+09`);
+  Ganzzahlen sind 64 Bit. `Dlc.Missing` zählt deshalb mit `//` und `%` (in der Testkopie geprüft).
+  `lacks` in session.lua rechnet noch mit `/` – für Masken bis 2^24 exakt, die Spielmasken haben 9 Bit.
+- Nicht auf zwei PCs geprüft (der Eigner besitzt alle DLC, die Testkopie keins); der Absturz selbst
+  ist die Meldung des Testers.
+- Die Testkopie fragt nach `CloseMainWindow` „Planet Coaster 2 beenden?“ – ohne Maus nicht zu
+  bestätigen; QA-Feld 17 (Beenden über das Hauptmenü) gibt es nicht mehr.
+
 ## 2026-11-22 – 2.3.1: Funde aus dem Test des Eigners (Besuch, Markierungen, Scrollen)
 
 - Mauszeiger: Das Spiel zeichnet seinen Zeiger selbst; `ShowCursor` (Lua-Thread) und der

@@ -313,6 +313,17 @@ local function lacks(mask, need)
     return false
 end
 
+-- Host: names of the players whose DLC lacks some bit of need. Module fields, not locals: the
+-- main chunk is at its limit of locals.
+function Session._LackingNames(need)
+    local missing = {}
+    for _, sid in global.ipairs(order) do
+        local p = players[sid]
+        if p and p.dlc and lacks(p.dlc, need) then missing[#missing+1] = p.name end
+    end
+    return missing
+end
+
 -- Mod folder names, ";"-separated, as a clean list.
 local function modList(text)
     local out = {}
@@ -472,16 +483,25 @@ local function lockedByOther(sid, gid) return gid ~= "" and locks[gid] ~= nil an
 local function validResource(res) return global.type(res) == "string" and global.string.match(res, "^[%w_%.%-]+$") and #res <= 96 end
 local function validGid(gid) return gid == "" or (global.string.match(gid, "^[%w_%.%-]+$") and #gid <= 64) end
 
+-- Host: a ride from a DLC some player lacks is not passed on, its builder is told (FEAT-038).
+-- Their own game refuses such a placement already (dlc.lua); this is for a player who joined
+-- meanwhile. quiet: one part of a long batch that is not the last (one note per change).
+function Session._RefuseContent(sid, need, quiet)
+    if not (contentGuard and need and need > 0) then return false end
+    local missing = Session._LackingNames(need)
+    if #missing == 0 then return false end
+    if quiet then return true end
+    local text = global.table.concat(missing, ", ")
+    if sid == me then Session._ContentRefused(need, text) else send(sid, "content|" .. global.math.floor(need) .. "|" .. text) end
+    return true
+end
+
 local function authorityUp(sid, part, gid, rev, res, p, q, s, need)
     if not validResource(res) or not validGid(gid) then return {} end
     if lockedByOther(sid, gid) then return refuseLocked(sid, gid) end
     if gid == "" and contentGuard and need and need > 0 then
         -- A new object from a DLC: built only when everyone owns that DLC.
-        local missing = {}
-        for _, other in global.ipairs(order) do
-            local pl = players[other]
-            if pl and pl.dlc and lacks(pl.dlc, need) then missing[#missing+1] = pl.name end
-        end
+        local missing = Session._LackingNames(need)
         if #missing > 0 then
             counter = counter + 1
             local refused = global.string.format("%s-%d", global.string.sub(sid, -6), counter)
@@ -950,6 +970,7 @@ local function hostChange(sid, f)
         local old, new, file = f[2] or "", f[3] or "", f[4] or ""
         if not (Rides.ValidKey(old) and Rides.ValidKey(new) and Rides.ValidFile(file)) then return end
         if (new == "-") ~= (file == "-") or (old == "-" and new == "-") then return end
+        if new ~= "-" and Session._RefuseContent(sid, global.tonumber(f[5])) then return end
         -- Someone else has this ride open in the track editor: theirs counts.
         if old ~= "-" and locks[old] and locks[old] ~= sid then
             emit("session:ride-refused|" .. old .. "|" .. nameOf(sid)); return
@@ -961,7 +982,9 @@ local function hostChange(sid, f)
         -- A setter (park name, prices, open/close) goes back to its author too: applied once
         -- more in the host's order, everyone ends with the same value when two players set
         -- it at once. Additive calls (terrain brush, loans, research) are never repeated.
-        if #f[2] <= 3000 then
+        -- f[3]: the DLC its rides need (a part of a long batch carries it too).
+        local i, n = global.string.match(f[2], "^~[%w]+%.(%d+)%.(%d+)~")
+        if #f[2] <= 3000 and not Session._RefuseContent(sid, global.tonumber(f[3]), i ~= nil and i ~= n) then
             local method = global.string.match(f[2], "^![%w_]+%.([%w_]+)%(")
             local setter = method and (global.string.match(method, "^Set") or method == "OpenAttraction" or method == "CloseAttraction")
             if setter and sid ~= me then deliver(others(nil, "K|" .. f[2]))
@@ -1078,6 +1101,28 @@ function Session.OnSyncLine(line)
         end
         return
     end
+    if kind == "dlc-refused" then
+        -- dlc-refused|<need>|<names>: our own placement of a ride was cancelled (dlc.lua).
+        local f = split(rest, "|")
+        Session._ContentRefused(global.tonumber(f[1]) or 0, cleanText(f[2] or ""))
+        return
+    end
+    if kind == "dlc-kept" then
+        -- dlc-kept|<need>|<names>: a coaster stays here only (rides.lua).
+        local f = split(rest, "|")
+        emit("session:content-kept|" .. global.tostring(f[1]) .. "|" .. global.tostring(f[2]))
+        toast("Nur bei dir: die Bahn ist aus einem DLC, das " .. cleanText(f[2] or "") .. " nicht hat.", "ff922b")
+        return
+    end
+    if kind == "dlc-missing" then
+        -- dlc-missing|<seq>|<bits>: a ride from a DLC this game does not own was left out here.
+        if frames - (Session._lastDlcMissing or -100000) > 600 then
+            Session._lastDlcMissing = frames
+            toast("Nicht gebaut: ein Fahrgeschäft aus einem DLC, das du nicht hast.", "ff922b")
+        end
+        if role == "client" and hostId then send(hostId, "desync|dlc-missing " .. global.string.sub(clean(rest), 1, 60)) end
+        return
+    end
     if kind == "unsupported" then
         if frames - lastUnsupported > 600 then
             lastUnsupported = frames
@@ -1090,7 +1135,7 @@ function Session.OnSyncLine(line)
         return
     end
     if kind == "ride" and role == "client" and hostId then
-        local file = global.string.match(rest, "|([^|]+)$")
+        local file = split(rest, "|")[3]   -- old|new|file|dlc
         if file and file ~= "-" then net.NetCommand("file|" .. hostId .. "|" .. file .. "|" .. file) end
     end
     if kind ~= "up" and kind ~= "del" and kind ~= "pres" and kind ~= "baseline" and kind ~= "cmd" and kind ~= "hold"
@@ -1694,6 +1739,7 @@ function Session.Init(logger, diagnostic, syncModule, parkManager)
     if context == "park" then
         shared.onTime = function(paused, index) Session._LocalTime(paused, index) end
         shared.onNotification = function(text, entity) Session._ParkNote(text, entity) end
+        shared.lackingDlc = function(need) return Session.LackingDlc(need) end
     end
     helloLobby = nil   -- a new menu or park: the DLL reports the lobby again
     global.pcall(function()
@@ -1839,6 +1885,30 @@ end
 function Session._ContentRefused(need, names)
     emit("session:content-refused|" .. global.tostring(need) .. "|" .. global.tostring(names))
     toast("Nicht gebaut: das Objekt ist aus einem DLC, das " .. names .. " nicht hat.", "ff922b")
+end
+
+-- The other players who lack some DLC of need while the host refuses such objects (FEAT-038),
+-- and the bits they lack: names, bits. Asked before a ride is placed or sent (dlc.lua, rides.lua).
+function Session.LackingDlc(need)
+    need = global.tonumber(need) or 0
+    if need <= 0 or not contentGuard or (role ~= "host" and role ~= "client") then return {}, 0 end
+    local Dlc = global.require("pc2coop.dlc")
+    local names, bits = {}, 0
+    local list = {}
+    if role == "host" then
+        for _, sid in global.ipairs(order) do
+            if players[sid] then list[#list+1] = {sid = sid, name = players[sid].name, dlc = players[sid].dlc} end
+        end
+    else
+        list = roster.players or {}
+    end
+    for _, p in global.ipairs(list) do
+        if p.sid ~= me and p.dlc then
+            local missing = Dlc.Missing(p.dlc, need)
+            if missing > 0 then names[#names+1], bits = p.name, Dlc.Or(bits, missing) end
+        end
+    end
+    return names, bits
 end
 
 -- Host: refuse (true) or allow objects from DLC packs not every player owns.

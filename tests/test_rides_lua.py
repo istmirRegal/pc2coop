@@ -25,6 +25,7 @@ function ridestation:GetRideEntityIDFromStationEntityID(s) return s - 1000 end
 local ridesAPI = {}
 function ridesAPI:IsTrackedRide(e) return rides[e] ~= nil and rides[e].tracked end
 function ridesAPI:IsRide(e) return rides[e] ~= nil end
+function ridesAPI:GetRequiredDLC(e) return rides[e] and rides[e].dlc or 0 end
 function ridestation:IsWaterSlide(e) return rides[e] ~= nil and rides[e].platform ~= nil end
 platforms, platformMoves = {}, {}
 local flumes = {}
@@ -56,7 +57,7 @@ local editors = {}
 function editors:CreateUndoOperationsHierarchy()
     local h = {}
     function h:IsLoadedBlueprintReadyForEditing() return true end
-    function h:CreateCompositeObject(opts) return {Destroy = function() end} end
+    function h:CreateCompositeObject(opts) return {Destroy = function() end, GetRequiredDLC = function() return fileDlc[pendingFile] or 0 end} end
     function h:AddBlueprintToCompositeObject(c) table.insert(added, pendingFile) end
     function h:GetFullUndoChangeList() return h end
     return h
@@ -70,7 +71,10 @@ function manager:SaveBlueprintToFile(path, sel, compressed)
     return true, path
 end
 function manager:LoadBlueprintFromFile(path) pendingFile = path; loaded[#loaded+1] = path; return true end
-api = {world = {GetWorldAPIs = function() return apis end},
+-- DLC (dlc.lua): of a blueprint file by name; this game owns what is in owned.
+fileDlc, owned = {}, 0xFFFF
+api = {content = {GetUnownedMask = function(mask) return mask & ~owned end},
+    world = {GetWorldAPIs = function() return apis end},
     game = {GetEnvironment = function() return {RequireInterface = function() return manager end} end},
     track = {
         GetTrackHolder = function(e) return {ride = e} end,
@@ -91,6 +95,10 @@ class RidesTests(unittest.TestCase):
     def setUp(self):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(FAKES)
+        # The DLC checks (dlc.lua) with a shared table of their own: no session here.
+        self.lua.execute('sharedT = {}; package.loaded["pc2coop.shared"] = sharedT')
+        dlc = (SOURCE.parent / 'dlc.lua').read_text(encoding='utf8')
+        self.lua.eval('function(s) package.preload["pc2coop.dlc"] = function() return assert(load(s, "dlc", "t", _G))() end end')(dlc)
         self.rides = self.lua.eval('function(s) return assert(load(s, "rides", "t", _G))() end')(SOURCE.read_text(encoding='utf8'))
         self.lua.globals().R = self.rides
         self.lua.execute('''
@@ -163,6 +171,34 @@ class RidesTests(unittest.TestCase):
         self.lua.execute('rides[11].x = 300')   # a real local move later is sent again
         self.tick(160)
         self.assertEqual(self.sent(), ['sync:ride|F100_0_200|F300_0_200|pc2coop-ride-76561190000000001-1.blueprint'])
+
+    def test_a_coaster_from_a_dlc_another_player_lacks_stays_here(self):
+        self.lua.execute('sharedT.lackingDlc = function(need) return {"Alex"}, need end')
+        self.lua.execute('rides[20] = {x = 5, z = 6, tracked = true, size = 10, dlc = 256}')
+        self.tick(160)
+        self.assertEqual(self.sent(), [])
+        self.assertEqual(len(self.lua.eval('saved')), 0)
+        self.lua.execute('rides[20].x = 50')   # changed again: said once only
+        self.tick(160)
+        kept = [r for r in self.lua.eval('records').values() if r.startswith('sync:dlc-kept|')]
+        self.assertEqual(kept, ['sync:dlc-kept|256|Alex'])
+        # Nobody lacks it any more (or the host allows all content): it goes out with its DLC.
+        self.lua.execute('sharedT.lackingDlc = function() return {}, 0 end; rides[20].x = 60')
+        self.tick(160)
+        self.assertEqual(self.sent(), ['sync:ride|F50_0_6|F60_0_6|pc2coop-ride-76561190000000001-1.blueprint|256'])
+
+    def test_a_ride_this_game_does_not_own_is_not_built_and_the_old_one_stays(self):
+        self.lua.execute('''
+            fileDlc["/run/pc2coop-ride-1-7.blueprint"] = 256
+            owned = 1
+            R.FileReady("pc2coop-ride-1-7.blueprint")
+            tools = {waitFor = function(p) assert(p()) end, commit = function() commits = commits + 1 end}
+            local task = coroutine.create(function() R.Apply("F100_0_200", "F100_0_200", "pc2coop-ride-1-7.blueprint", tools) end)
+            ok, failure = coroutine.resume(task)
+        ''')
+        self.assertFalse(self.lua.eval('ok'))
+        self.assertEqual(self.lua.eval('failure'), 'dlc-missing:256')
+        self.assertEqual(self.lua.eval('commits'), 0)
 
     def test_a_removal_needs_no_file(self):
         self.lua.execute('''

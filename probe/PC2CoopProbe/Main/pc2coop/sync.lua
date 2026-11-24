@@ -20,6 +20,7 @@ local Visitor = global.require("pc2coop.visitor")
 local Recorder = global.require("pc2coop.recorder")
 local World = global.require("pc2coop.world")
 local shared = global.require("pc2coop.shared")
+local Dlc = global.require("pc2coop.dlc")
 
 local emit = function() end
 local active = false
@@ -168,12 +169,14 @@ end
 function Handlers.BeforeCommit(token)
     if ours() then return nil end
     Recorder.Mark("commit")
-    local batch = Replay.OnCommit(token)
+    local batch, need = Replay.OnCommit(token)
     if batch then lastCmd = batch end
     if batch and active then
         cmdSent = cmdSent + 1
+        -- The DLC of a ride in it goes along: the host passes on none that a player lacks.
+        local tail = (need or 0) > 0 and global.string.format("|%.0f", need) or ""
         -- Long batches (a path brush stroke) go in parts; replay puts them together.
-        for _, part in global.ipairs(Replay.Split(batch)) do emit("sync:cmd|" .. part) end
+        for _, part in global.ipairs(Replay.Split(batch)) do emit("sync:cmd|" .. part .. tail) end
     end
     if not active then return nil end
     local ok, focus = global.pcall(focusPosition)
@@ -903,6 +906,10 @@ function Sync.Tick()
             Replay.Install()
             Rides.Init(emit, ours, Sync.RideKey, Sync.GidToEntity)
             Rides.Install()
+            -- Rides from a DLC another player lacks are not placed here (dlc.lua).
+            emit("sync:dlc-checks|" .. Dlc.Install(function(need, names)
+                emit(global.string.format("sync:dlc-refused|%.0f|%s", need or 0, global.table.concat(names or {}, ", ")))
+            end))
         end)
         wrapped = true
         emit(ok and "sync:hooks-installed" or ("sync:hook-error|" .. global.tostring(failure)))
@@ -921,6 +928,20 @@ function Sync.Tick()
         if not ok then
             local head = inbound[1]
             local seq = head and head.seq or 0
+            local unowned = global.string.match(global.tostring(failure), "dlc%-missing:(%d+)")
+            if unowned and grouped and groupSize > 1 then
+                -- A ride this game does not own is in the run: one by one, so only it is left out.
+                for i = 1, groupSize do if inbound[i] then inbound[i].single = true end end
+                task, applying, grouped = nil, false, false
+                return
+            end
+            if unowned then
+                -- Never retried, never built: building it would take this game down (dlc.lua).
+                emit("sync:dlc-missing|" .. global.tostring(seq) .. "|" .. unowned)
+                if inbound[1] then lastSeq = inbound[1].seq; global.table.remove(inbound, 1) end
+                task, applying, grouped = nil, false, false
+                return
+            end
             if grouped and head and head.fields[1] ~= "K" and groupSize > 1 then
                 -- One part of the run was refused: apply them one by one, so only that part fails.
                 emit("sync:run-split|" .. global.tostring(seq) .. "|" .. groupSize .. "|" .. global.tostring(failure))
@@ -959,8 +980,10 @@ function Sync.Tick()
         applying = true
         if fields[1] == "K" then
             -- Consecutive replay batches (e.g. a terrain brush stroke) share one commit.
-            local batches = {}
-            while #batches < 20 and inbound[#batches + 1] and inbound[#batches + 1].fields[1] == "K" do
+            -- Marked single (a ride this game does not own was in a run): one at a time.
+            local batches = {fields[3]}
+            while not inbound[1].single and #batches < 20 and inbound[#batches + 1]
+                and inbound[#batches + 1].fields[1] == "K" and not inbound[#batches + 1].single do
                 batches[#batches + 1] = inbound[#batches + 1].fields[3]
             end
             groupSize, grouped = #batches, true

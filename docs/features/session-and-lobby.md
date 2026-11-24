@@ -187,6 +187,14 @@ Hauptcode: `probe/PC2CoopProbe/Main/pc2coop/session.lua` (Rolle, Nachrichten, Zu
   `Session._ContentRefused`; Nachricht `content`; UI-Aktion `guard`.
 - **UI:** Abschnitt „Inhalte“: im Park Schalter „Nur gemeinsame Inhalte“ (`ToggleRow`, nur Host,
   nur wenn nicht alle dasselbe haben), im Hauptmenü Knopf; Hinweis an den Bauenden.
+- **Seit 2.3.1 auch Fahrgeschäfte** (ADR-025, `dlc.lua`; GitHub-Issue #2: DLC-Fahrgeschäft des
+  Hosts ließ den Gast abstürzen): Platzierungen mit Fahrgeschäften brechen beim Bauenden auf dem
+  Weg des Spiels ab, wenn einem Mitspieler das DLC fehlt (`Session.LackingDlc`, `shared.lackingDlc`;
+  Hinweis wie bei Szenerie). `cmd` und `ride` tragen die DLC-Bits, der Host gibt nichts weiter, was
+  einem fehlt (`Session._RefuseContent`). Eine schon gebaute Bahn bleibt beim Bauenden
+  (`sync:dlc-kept`, „Nur bei dir …“). Jeder Empfänger baut nie ein Fahrgeschäft aus einem DLC,
+  das er nicht besitzt (`Dlc.AssertOwned`, `sync:dlc-missing`, nicht wiederholt, `desync` an den
+  Host) – auch mit „Alle Inhalte erlauben“.
 
 ### FEAT-039 – Wiederbeitritt nach Absturz
 - **Status:** Implemented · **Seit:** 1.7.0

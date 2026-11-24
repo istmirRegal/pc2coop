@@ -13,11 +13,14 @@
 -- Water slides hang on a flume platform: the platform with all its slides is one unit
 -- (its key is the platform's place), as the game's own blueprint save does it.
 --
--- Wire (through the session, host orders): ride|<old key>|<new key>|<file>
+-- Wire (through the session, host orders): ride|<old key>|<new key>|<file>[|<dlc>]
 --   old "-": the ride is new.  new "-" and file "-": the ride was removed.
+--   dlc: the DLC bits the ride needs (FEAT-038); the host passes on none a player lacks.
 -- Keys are the shared ride ids of sync (F<x>_<y>_<z>, decimetres of the ride entity).
 local global = _G
 local Rides = {}
+local Dlc = global.require("pc2coop.dlc")
+local shared = global.require("pc2coop.shared")
 
 local emit = function() end
 local ours = function() return false end
@@ -41,6 +44,7 @@ local knownFlat = nil      -- flat ride entities seen in the last scan
 local blueprintAt = -100000 -- frame of the last local blueprint placement
 local SCAN_FRAMES = 45
 local KEEP_FILES = 40
+local kept = {}            -- ride -> true: stays here only (a DLC another player lacks), said once
 
 local function apis() return global.api.world.GetWorldAPIs() end
 
@@ -243,6 +247,19 @@ local function send(j)
         return
     end
     local key = state.key
+    -- A coaster from a DLC another player lacks (its station is normally refused already,
+    -- dlc.lua): it stays here, the others keep what they have.
+    local okD, need = global.pcall(function() return apis().rides:GetRequiredDLC(j.ride) end)
+    need = okD and global.math.floor(global.tonumber(need) or 0) or 0
+    local lacking = need > 0 and global.type(shared.lackingDlc) == "function" and shared.lackingDlc(need) or {}
+    if #lacking > 0 then
+        if not kept[j.ride] then
+            kept[j.ride] = true
+            emit(global.string.format("sync:dlc-kept|%.0f|%s", need, global.table.concat(lacking, ", ")))
+        end
+        return
+    end
+    kept[j.ride] = nil
     seq = seq + 1
     local file = "pc2coop-ride-" .. tag .. "-" .. seq .. ".blueprint"
     local selection = apis().worldserialisation:CreateSaveSelection()
@@ -253,7 +270,7 @@ local function send(j)
     ready[file] = true
     remember(file)
     if known and not j.flat then known[j.ride] = state end
-    emit("sync:ride|" .. j.old .. "|" .. key .. "|" .. file)
+    emit("sync:ride|" .. j.old .. "|" .. key .. "|" .. file .. (need > 0 and global.string.format("|%.0f", need) or ""))
 end
 
 local function settling(key) return key and settle[key] and frames < settle[key] end
@@ -394,6 +411,9 @@ function Rides.Apply(old, new, file, tools)
     if file ~= "-" then
         local composite = h:CreateCompositeObject({})
         h:AddBlueprintToCompositeObject(composite)
+        -- Never built from a DLC this game does not own (dlc.lua); nothing of this change
+        -- list is committed then, so its old version stays too.
+        Dlc.AssertOwned({composite})
     end
     local before = {}
     for _, s in global.ipairs(stations()) do
@@ -424,7 +444,7 @@ end
 function Rides.Stop()
     for _, file in global.ipairs(mine) do emit("sync:ridedel|" .. file) end
     known, editing, jobs, job, ready, mine, settle = nil, {}, {}, nil, {}, {}, {}
-    knownFlat, blueprintAt = nil, -100000
+    knownFlat, blueprintAt, kept = nil, -100000, {}
 end
 
 function Rides._State() return {known = known, editing = editing, jobs = jobs, tag = tag, files = mine} end

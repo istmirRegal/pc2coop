@@ -65,6 +65,8 @@ läuft daneben, kein Server, kein Port.
 4. QA-Befehle laufen nur mit Dev-Flag und nur im eigenen Testpark (ADR-008).
 5. Pakete enthalten kein ACSE und keine Spieldateien (ADR-009).
 6. Keine Erweiterung von Einzelspieler-Funktionen; die Mod nutzt sie technisch für Multiplayer (ADR-014).
+7. Ein Spiel baut nie ein Fahrgeschäft aus einem DLC, das es nicht besitzt (ADR-025) – auch nicht mit
+   „Alle Inhalte erlauben“.
 
 Weiter: `docs/architecture/DATA_FLOW.md` (Wege einer Änderung), `docs/architecture/NETWORKING.md`
 (alle Nachrichten), `docs/architecture/CODE_STRUCTURE.md` (Dateien und Funktionen),

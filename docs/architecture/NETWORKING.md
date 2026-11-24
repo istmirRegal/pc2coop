@@ -20,8 +20,8 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `hello` | name, baseline, mode, version, game, dlc, mods | Anmelden; mode = lobby/needpark/loaded/live | FEAT-025, FEAT-029 |
 | `up` | Teil-Zustand (13+ Felder) | Szenerie-Teil neu/geändert | FEAT-060 |
 | `del` | gid, … | Szenerie-Teil gelöscht | FEAT-060 |
-| `cmd` | Batch | abgespielte Editor-Aufrufe | FEAT-065 |
-| `ride` | key, Datei | Bahn als Bauplan-Datei | FEAT-072 |
+| `cmd` | Batch, dlc (seit 2.3.1, nur wenn > 0) | abgespielte Editor-Aufrufe; dlc = DLC-Bits der Fahrgeschäfte darin, der Host gibt nichts weiter, was einem Spieler fehlt | FEAT-065, FEAT-038 |
+| `ride` | key alt, key neu, Datei, dlc (seit 2.3.1, nur wenn > 0) | Bahn als Bauplan-Datei; dlc wie bei `cmd` | FEAT-072, FEAT-038 |
 | `base` | Anzahl | Baseline nach dem Laden | FEAT-030 |
 | `pres` | Kamera, Blickpunkt, Aktivität, Fokus | Anwesenheit (mehrmals pro Sekunde) | FEAT-090–099 |
 | `hold` | label, gids, items | Objekt in der Hand (leer = losgelassen) | FEAT-062 |
@@ -39,7 +39,7 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `look` | Aussehen (Figure.LookText) | Aussehen der Figur | FEAT-162 |
 | `chat` | text | Chat | FEAT-035 |
 | `info` | dlc, mods | Inhalte für den Vergleich | FEAT-037 |
-| `desync` | grund | nicht übernehmbar | FEAT-076 |
+| `desync` | grund (`dlc-missing …`: ein Fahrgeschäft aus einem fehlenden DLC ausgelassen) | nicht übernehmbar | FEAT-076, FEAT-038 |
 | `loadfailed` | – | Park ließ sich nicht laden | FEAT-031 |
 
 ## Host → Gast
@@ -71,7 +71,7 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `iv` | name, key, bahn | Testfahrt-Einladung | FEAT-138 |
 | `since` | text | seit dem letzten Besuch | FEAT-139 |
 | `vote` | id, art, text … | Abstimmung | FEAT-141 |
-| `content` | guard | Content Guard | FEAT-038 |
+| `content` | dlc, namen | nicht gebaut / nicht weitergegeben: Objekt oder Fahrgeschäft aus einem DLC, das diesen Spielern fehlt | FEAT-038 |
 | `resync` | – | Park neu holen | FEAT-040, FEAT-041 |
 | `chat` | name, farbe, text | Chat | FEAT-035 |
 
@@ -143,8 +143,9 @@ Steuerzeilen ohne Nummer: `S|<name>` (Synchronisation starten), `X` (stoppen), `
 | `hooks-installed`, `hook-error` | Editor-Hooks installiert / Fehler darin (FEAT-060) |
 | `pres` | eigene Anwesenheit (Kamera, Blickpunkt; nicht im Log) (FEAT-090) |
 | `up`, `del` | lokaler Teil-Endzustand (FEAT-060) |
-| `cmd` | lokaler Replay-Batch (FEAT-065) |
-| `ride`, `ridedel` | Bahn-Bauplan fertig / Datei löschen (FEAT-072) |
+| `cmd` | lokaler Replay-Batch, dahinter die DLC-Bits seiner Fahrgeschäfte (FEAT-065, FEAT-038) |
+| `ride`, `ridedel` | Bahn-Bauplan fertig (mit DLC-Bits) / Datei löschen (FEAT-072) |
+| `dlc-checks`, `dlc-refused`, `dlc-kept`, `dlc-missing` | DLC von Fahrgeschäften (FEAT-038, seit 2.3.1, `dlc.lua`): Zahl der geprüften Platzier-Modi; eigene Platzierung abgebrochen (Bits, Namen); Bahn bleibt nur hier (Bits, Namen); fremdes Fahrgeschäft hier nicht gebaut, nie wiederholt (seq, Bits) |
 | `hold`, `hold-denied`, `hold-lost` | Halten (FEAT-062, FEAT-080); `hold-denied` mit Name und gid, `hold-lost` mit wer und gid (FEAT-082) |
 | `applied`, `apply-error`, `read-error`, `run-split`, `preview-resumed`, `commit-refused` | Anwenden fremder Änderungen |
 | `desync` | nicht übernehmbar (FEAT-076) |
@@ -167,7 +168,7 @@ Steuerzeilen ohne Nummer: `S|<name>` (Synchronisation starten), `X` (stoppen), `
 `session:init`, `net-ready`, `lobby`, `lobby-created`, `member`, `hosting`, `joining`,
 `joined`, `join-request`, `join-confirm`, `join-refused`, `join-failed`, `join-cancelled`, `awaiting-park`,
 `loading-park`, `park-sent`, `park-note`, `peer-stalled`, `rejected-version`,
-`content-refused`, `ride-refused`, `resync`, `host-gone`, `host-in-menu`, `feed`, `error`,
+`content-refused`, `content-kept` (Bahn bleibt nur hier, seit 2.3.1), `ride-refused`, `resync`, `host-gone`, `host-in-menu`, `feed`, `error`,
 `task-error`, `park-retry` (Park kam nicht, neu angefragt), `rate-limited` (ein Mitspieler über
 dem Limit einer Nachrichtenart), seit 2.1.0 `code` (Sitzungscode), `snap` (Stand alle 30 s),
 `recent` (letzte Netz-Ereignisse), `report`, `report-done`, `report-error`, `report-failed`

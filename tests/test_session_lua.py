@@ -43,7 +43,7 @@ class Peer:
         self.sid, self.name = sid, name
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(FAKES)
-        for module in ('shared', 'world', 'rides', 'visitor', 'board', 'figure', 'shop', 'guard', 'lang'):
+        for module in ('shared', 'dlc', 'world', 'rides', 'visitor', 'board', 'figure', 'shop', 'guard', 'lang'):
             source = (SOURCE.parent / f'{module}.lua').read_text(encoding='utf8')
             self.lua.eval('function(n, s) package.preload["pc2coop." .. n] = function() return assert(load(s, n, "t", _G))() end end')(module, source)
         loader = self.lua.eval('function(s) return assert(load(s, "session", "t", _G))() end')
@@ -637,6 +637,76 @@ class LobbyTests(unittest.TestCase):
         sam.local_change('sync:up|102||0|DLC_Rock|1|2|3|0|0|0|1|1')
         self.pump(4)
         self.assertTrue(any('DLC_Rock' in op for op in self.peers['200'].ops()))
+
+    def test_a_ride_from_a_dlc_not_everyone_owns_is_not_passed_on(self):
+        park(self.peers['100'])
+        self.pump(14)
+        for sid, mask in (('100', 3 + 256), ('200', 1), ('300', 3 + 256)):
+            self.peers[sid].lua.execute(f'session.SetDlc({mask})')
+        self.pump(40)
+        host, alex, sam = self.peers['100'], self.peers['200'], self.peers['300']
+        # What a game asks before it places a ride (dlc.lua): the others' DLC, from the roster.
+        names, bits = sam.lua.eval('session.LackingDlc(2 + 256)')
+        self.assertEqual((list(names.values()), bits), (['Alex'], 2 + 256))
+        names, bits = host.lua.eval('session.LackingDlc(256)')
+        self.assertEqual((list(names.values()), bits), (['Alex'], 256))
+        self.assertEqual(len(alex.lua.eval('session.LackingDlc(256)')[0]), 0, 'the own game checks itself')
+        self.assertEqual(len(sam.lua.eval('session.LackingDlc(1)')[0]), 0)
+
+        def k_ops(peer, since):
+            return [op for op in peer.ops()[since:] if op.startswith('K|')]
+        # The host still checks what arrives (someone joined meanwhile): not passed on, Sam is told.
+        before = len(alex.ops())
+        sam.local_change('sync:cmd|r1=flatrides.CreateFlatRideEditToken(sFR_Dlc)|256')
+        sam.local_change('sync:ride|-|F10_0_20|pc2coop-ride-300-1.blueprint|256')
+        self.pump(6)
+        self.assertEqual(k_ops(alex, before), [])
+        self.assertEqual([op for op in alex.ops()[before:] if op.startswith('Y|')], [])
+        refused = [t['text'] for t in sam.lua.eval('session.Toasts()').values() if 'Alex' in t['text'] and 'DLC' in t['text']]
+        self.assertEqual(len(refused), 2, refused)
+        # One part of a long batch: one note for the whole change.
+        sam.local_change('sync:cmd|~7x1.1.2~r1=flatrides.CreateFlatRideEditToken(sFR_D|256')
+        sam.local_change('sync:cmd|~7x1.2.2~lc)|256')
+        self.pump(6)
+        self.assertEqual(k_ops(alex, before), [])
+        refused = [t['text'] for t in sam.lua.eval('session.Toasts()').values() if 'Alex' in t['text'] and 'DLC' in t['text']]
+        self.assertEqual(len(refused), 3, refused)
+        # Base game rides go to everyone, without the DLC field.
+        sam.local_change('sync:cmd|r1=flatrides.CreateFlatRideEditToken(sFR_Teacups)')
+        self.pump(6)
+        self.assertEqual([op.split('|', 2)[2] for op in k_ops(alex, before)], ['r1=flatrides.CreateFlatRideEditToken(sFR_Teacups)'])
+        # The host allows all content: the ride goes out; the games themselves do not ask any more.
+        host.lua.execute('session.SetContentGuard(false)')
+        self.pump(6)
+        self.assertEqual(len(sam.lua.eval('session.LackingDlc(256)')[0]), 0)
+        sam.local_change('sync:cmd|r1=flatrides.CreateFlatRideEditToken(sFR_Dlc)|256')
+        self.pump(6)
+        self.assertEqual([op.split('|', 2)[2] for op in k_ops(alex, before)][-1], 'r1=flatrides.CreateFlatRideEditToken(sFR_Dlc)')
+
+    def test_a_friends_coaster_line_with_its_dlc_still_fetches_the_file(self):
+        park(self.peers['100'])
+        self.pump(14)
+        sam = self.peers['300']
+        sam.commands()
+        sam.local_change('sync:ride|-|F10_0_20|pc2coop-ride-300-1.blueprint|0')
+        self.assertIn('file|100|pc2coop-ride-300-1.blueprint|pc2coop-ride-300-1.blueprint', sam.commands())
+
+    def test_dlc_notes_of_the_own_game(self):
+        sam = self.peers['300']
+        sam.commands()
+        sam.local_change('sync:dlc-refused|256|Alex, Kim')
+        sam.local_change('sync:dlc-kept|256|Alex')
+        sam.local_change('sync:dlc-missing|7|256')
+        sam.local_change('sync:dlc-missing|8|256')
+        toasts = [t['text'] for t in sam.lua.eval('session.Toasts()').values()]
+        self.assertIn('Nicht gebaut: das Objekt ist aus einem DLC, das Alex, Kim nicht hat.', toasts)
+        self.assertIn('Nur bei dir: die Bahn ist aus einem DLC, das Alex nicht hat.', toasts)
+        self.assertEqual(toasts.count('Nicht gebaut: ein Fahrgeschäft aus einem DLC, das du nicht hast.'), 1)
+        told = [c for c in sam.commands() if c.startswith('send|100|desync|dlc-missing')]
+        self.assertEqual(len(told), 2, 'the host learns that this game differs')
+        logs = list(sam.lua.eval('logs').values())
+        self.assertIn('session:content-refused|256|Alex, Kim', logs)
+        self.assertIn('session:content-kept|256|Alex', logs)
 
     def test_mods_and_open_lobbies_of_friends(self):
         self.peers['200'].event('mods|ForgeUtils;ACSE;Bad|Name')

@@ -21,6 +21,10 @@ Besuchen und Markierungen nach dem Test des Eigners.
 - **Markierungen ausblenden:** Namen von Markierungen bleiben nicht mehr stehen, wenn ihre Art
   ausgeschaltet wird.
 - **Scrollen im Multiplayer-Fenster** bleibt nicht mehr hängen (vorher half nur ein Reiterwechsel).
+- **Fahrgeschäfte aus DLC:** Ein Fahrgeschäft oder eine Bahn aus einem DLC, das ein Mitspieler nicht
+  hat, wird nicht mehr gebaut – wie bisher schon Szenerie. Das Platzieren bricht ab, und du siehst,
+  wem das DLC fehlt. Kommt trotzdem eins an, baut das Spiel des Mitspielers es nicht (vorher konnte
+  es abstürzen). Danke für den Bericht mit zwei PCs aus einem GitHub-Issue!
 
 ## 2.3.0 – 2026-11-22
 
