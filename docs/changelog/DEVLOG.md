@@ -6,7 +6,9 @@ Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 ## 2026-11-25 – 2.4.0 (in Arbeit): Koop komplett, Paket P1 Weg 2
 
 - Privater Testbuild 2.4.0. Die Empfängertests für GitHub #3 verbinden und trennen unterschiedlich nummerierte Endpunkte. Die Tests für #4 verwenden einen lokalen Grundbaustein, übertragen RGB und einen mehrsprachigen Schildtext mit Trennzeichen und prüfen einen erneuten Beitritt. Eine Gruppe mit 96 individuell skalierten Teilen wird in Etappen gelesen.
-- Beim Austausch einer Rutschenplattform bleiben Plattform und Rutschen bei nicht lesbarem Bauplan und bei fehlendem DLC erhalten. Wenn der eigentliche Bau nach der separat erforderlichen Abriss-Bestätigung scheitert, kann weiterhin ein Neuabgleich erforderlich sein.
+- Windows-Paketprüfung am 25.11.: 512 automatisierte Tests bestanden, Dokumentationsprüfung ohne Befund, beide Gameface-Dateien syntaktisch geprüft. Das Setup aus der entpackten Freunde-ZIP installierte seine benachbarten Dateien ohne Download in die Testkopie. Alle drei installierten Payload-Dateien stimmten per SHA-256 mit dem Paketmanifest überein.
+- Der Start des abschließenden Builds in der isolierten Testsitzung erreichte innerhalb von 100 Sekunden das Mod-Frontend nicht. Beim interaktiven Start öffnete Steam die reguläre Installation. Damit fehlen für diesen Build eine bestätigte Spielrunde und eine Abnahme mit drei echten Konten.
+- Beim Austausch einer Rutschenplattform bleiben Plattform und Rutschen bei nicht lesbarem Bauplan und bei fehlendem DLC erhalten. Wenn der eigentliche Bau nach dem separat erforderlichen Abriss scheitert, kann weiterhin ein Neuabgleich erforderlich sein.
 - Dreier-Simulation mit je 600 Aktionen und drei Netzprofilen, Seed 991. Alle drei erreichten nach der Erholung dieselbe geprüfte Sitzungsansicht. Im stärksten Störprofil gab es 44 simulierte Ausfälle und 277 verlorene Nachrichten. Geprüft wird die Sitzungsebene. GPU, Steam-Verbindungen und Spielphysik sind darin nicht enthalten.
 - P5 Pings (FEAT-136): Menü an der Markierung kennt den Brett-Eintrag dort (`item`), „Merken“,
   Ändern von Titel und Notiz (`board_edit`), Haken für alle Arten. Lua-Seite mit Unit-Test, Oberfläche
