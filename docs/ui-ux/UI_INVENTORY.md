@@ -86,7 +86,7 @@ UI-Skalierung 1.0 verdeckte er die Icon-Knöpfe am Ende der Bauleiste des Spiels
 
 | Bereich | Elemente | Aktionen | FEAT |
 |---|---|---|---|
-| „Brett des Parks“ (Info-Icon: auch als Marker im Park) | Einträge als Zeilen mit Typ-Icon (Aufgabe `clipboard`, Baugebiet `flag`, Vorschlag `thoughts`, Kommentar `pinActive`, Treffpunkt `marker`), Titel, Art · von · → Zuständig, Stimmen, Notiz; runde Icon-Knöpfe: Haken (Erledigt/Wieder offen), Daumen hoch/runter, Zuständig wechseln (offene Aufgaben, Baugebiete), „Hinbringen“, Löschen | `board_done`, `board_vote`, `board_assign`, `goto`, `board_del` | FEAT-130–135 |
+| „Brett des Parks“ (Info-Icon: auch als Marker im Park) | Einträge als Zeilen mit Typ-Icon (Aufgabe `clipboard`, Baugebiet `flag`, Vorschlag `thoughts`, Kommentar `pinActive`, Treffpunkt `marker`), Titel, Art · von · → Zuständig, Stimmen, Notiz; runde Icon-Knöpfe: Haken (Erledigt/Wieder offen, seit 2.4.0 bei allen Arten), „Ändern“ (`edit`, seit 2.4.0: Titel und Notiz in der Zeile, „Abbrechen“/„Speichern“), Daumen hoch/runter, Zuständig wechseln (offene Aufgaben, Baugebiete), „Hinbringen“, Löschen | `board_done`, `board_edit`, `board_edit_end`, `board_vote`, `board_assign`, `goto`, `board_del` | FEAT-130–136 |
 | „+ Neuer Eintrag“ → „Neuer Eintrag“ | Auswahl (`ListStepperRow`) „Art“, Titel, Notiz, Auswahl „Zuständig“ (alle, Spieler), Auswahl „Größe“ 10/20/40 m, „Hinzufügen“, „Abbrechen“; Ort = letzte Markierung oder Bildmitte; öffnet sich auch nach einer Brett-Aktion im Radialmenü | `board_add` | FEAT-130–134 |
 
 ### 2.4 Verlauf
@@ -116,7 +116,7 @@ UI-Skalierung 1.0 verdeckte er die Icon-Knöpfe am Ende der Bauleiste des Spiels
 | Namensschilder: nur der Name in der Spielerfarbe | über dem Blickpunkt der Mitspieler (Coaster-Labels des Spiels, Stil in `DebugToolImports.js`) | Mitspieler im Park, „Für dich“ an (Reiter Einstellungen) | – | FEAT-091 |
 | Bodenmarke, Sichtkegel, Geist, Sperr-Färbung, Figuren | in der Welt (`viz.lua`) | Mitspieler im Park | – | FEAT-092–094, FEAT-171 |
 | Ablehnung am Objekt: Schild „<Name> baut hier gerade“ / „war schneller“ / „hat das gerade geändert“, Objekt blinkt in der Farbe des Mitspielers | 4 m über dem Objekt (Coaster-Labels), Blinken über Sperr-Färbung | 5 s nach einer zurückgenommenen eigenen Änderung (Blinken 2 s); ohne Objekt als Karte im Chat-Bereich | – | FEAT-082 |
-| Markieren-Radialmenü (`ContextMenu`): Titel (Fahrgeschäft oder „Markierung“), Kreise mit Spiel-Icons „Testfahrt mit allen“, „Mitfahren“, „Übernahme von …“, „Kommentar“, „Vorschlag“, „Baugebiet“, „Treffpunkt“; Mitte = Schließen | um die Maus | nach eigener Markierung (kurzer Mittelklick), nicht im Besuch | `ctx` (invite, ride, take, comment, proposal, area, meet, close) | FEAT-136, FEAT-137 |
+| Markieren-Radialmenü (`ContextMenu`): Titel (Fahrgeschäft, Brett-Eintrag an der Stelle oder „Markierung“), seit 2.4.0 zuerst „Erledigt“/„Wieder offen“, „Ändern“, „Löschen“ für einen Brett-Eintrag an der Stelle (≤ 8 m bzw. sein Radius), „Merken“ (`clipboard`: Aufgabe an der Stelle), Kreise mit Spiel-Icons „Testfahrt mit allen“, „Mitfahren“, „Übernahme von …“, „Kommentar“, „Vorschlag“, „Baugebiet“, „Treffpunkt“; Mitte = Schließen | um die Maus | nach eigener Markierung (kurzer Mittelklick), nicht im Besuch | `ctx` (invite, ride, take, comment, proposal, area, meet, pin, item_done, item_edit, item_del, close) | FEAT-136, FEAT-137 |
 | Hinweise „[Enter] Chat“ und „[Maus Mitte] Markieren“ in der Hinweiszeile des Spiels (`ButtonPromptHelper`, `BUILD_PROMPTS`) | Hinweiszeile über der Statusleiste | in Sitzung im Park, Fenster zu, kein Besuch, kein Radialmenü offen | – | FEAT-095 |
 | Anfrage-Karte (`RequestCard`), eine zur Zeit mit Zähler „1 von n“: Beitrittsanfrage (Host) „Zulassen“/„Ablehnen“ → `approve`/`deny`; Abstimmung „Ja“/„Nein“ → `vote`; Testfahrt „Mitfahren“/„Später“ → `invitation`; Übernahme-Frage an den Bearbeitenden „Verstanden“ → `take_ok`; nach einem Bauduell „Bewerten“ → `paneltab` + `open` | oben Mitte, 7.5 rem | etwas wartet auf eine Antwort, Fenster zu | siehe Spalte links | FEAT-027, FEAT-141, FEAT-138, FEAT-137, FEAT-147 |
 | Chat-Bereich (`ChatArea`): Chat-Zeilen (Name in Spielerfarbe), Spieler-Ereignisse (hell), darüber Meldungs-Karten | unten links, ab 6 rem; bei offenem Fenster im Park rechts daneben | Zeilen 10 s (max. 6), Karten 6 s (max. 3) | – | FEAT-044, FEAT-116 |
@@ -215,6 +215,8 @@ Entwickler-Seite: technische Werte und „API-Rekorder an/aus“, „Namensschil
 | `board_done` | id\|1/0 | Aufgabe erledigt | ja |
 | `board_assign` | id\|name | Zuständigen setzen | ja (Reiter Planen, Icon-Knopf) |
 | `board_del` | id | Eintrag löschen | ja |
+| `board_edit` | id\|titel\|notiz | Eintrag ändern (leerer Titel bleibt; seit 2.4.0) | ja |
+| `board_edit_end` | – | Ändern abgebrochen (seit 2.4.0) | ja |
 | `ctx` | Punkt | Kontextmenü-Auswahl | ja |
 | `goto` | x\|z | Kamera hin | ja |
 | `rule`, `rule_preset` | name\|wert / preset | Regeln | ja |

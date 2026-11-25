@@ -250,6 +250,66 @@ class UiTests(unittest.TestCase):
         self.ui._Request('5|board_add|comment|Bank||')
         self.assertTrue(self.state()['open'])
 
+    def test_the_mark_menu_offers_the_entry_there_and_keeps_a_mark(self):
+        # P5 (2.4.0, owner: "abhaken, löschen, ändern ... mit dem Menü verknüpft").
+        self.lua.execute('''view.role = "host"; view.context = "park"
+            view.board = {{id = "b3", kind = "comment", title = "Engpass", x = 4, z = 5, radius = 0, done = false}}
+            frame = 5
+            ctx = {x = 1, y = 2, z = 3, frame = frame}
+            session.Context = function() return ctx end
+            session.CloseContext = function() ctx = nil end
+            function mark() frame = frame + 1; ctx = {x = 1, y = 2, z = 3, frame = frame} end
+            sets = {}
+            session.BoardSet = function(id, field, value) sets[#sets+1] = id .. " " .. field .. "=" .. value end
+            session.BoardRemove = function(id) sets[#sets+1] = "del " .. id end
+            session.BoardAdd = function(kind, x, y, z, r, title) sets[#sets+1] = "add " .. kind .. " " .. x .. "," .. z .. " " .. title end''')
+        item = self.state()['team']['context']['item']
+        self.assertEqual((item['id'], item['title'], item['done']), ('b3', 'Engpass', False))
+        self.ui._Request('1|ctx|item_done|b3')
+        self.lua.execute('mark()'); self.state()
+        self.ui._Request('2|ctx|item_edit|b3')
+        team = self.state()['team']
+        self.assertTrue(self.state()['open'])
+        self.assertEqual((team['tab'], team['planEdit']), ('plan', 'b3'))
+        self.ui._Request('3|board_edit|b3|Engpass am Eingang|mehr Wege')
+        self.assertFalse(self.state()['open'], 'started from the mark: back to the park')
+        self.assertFalse(self.state()['team']['planEdit'])
+        self.lua.execute('mark()'); self.state()
+        self.ui._Request('4|ctx|item_del|b4')   # not the entry at this mark: nothing
+        self.ui._Request('5|ctx|item_del|b3')   # the menu closed with the first request
+        self.lua.execute('mark()'); self.state()
+        self.ui._Request('6|ctx|item_del|b3')
+        self.lua.execute('view.board = {}; mark()')
+        self.assertFalse(self.state()['team']['context']['item'])
+        self.ui._Request('7|ctx|pin')
+        self.ui._Request('8|board_edit|b5||')   # an empty title keeps the old one
+        self.assertEqual(list(self.lua.eval('sets').values()), ['b3 done=1', 'b3 title=Engpass am Eingang', 'b3 text=mehr Wege',
+                                                                 'del b3', 'add task 1,3 Markierung', 'b5 text='])
+
+    def test_hidden_marks_and_simultaneous_edits(self):
+        self.lua.execute('''
+            package.preload["pc2coop.shared"] = function() return {markHidden={area=true}} end
+            view.role, view.context = "host", "park"
+            view.board = {
+                {id="b1", kind="area", title="Versteckt", x=1, z=1, radius=10},
+                {id="b2", kind="task", title="Eingang", x=2, z=2}}
+            ctx = {x=1, y=0, z=1, frame=1}
+            session.Context = function() return ctx end
+            session.CloseContext = function() ctx = nil end
+            writes = {}
+            session.BoardSet = function(id, k, v) writes[#writes+1] = id .. "|" .. k .. "|" .. v end
+        ''')
+        self.assertEqual(self.state()['team']['context']['item']['id'], 'b2')
+        self.ui._Request('1|ctx|item_edit|b2')
+        self.assertTrue(self.state()['open'])
+        self.ui._Request('2|board_edit_end|b2')
+        self.assertFalse(self.state()['open'])
+        self.assertFalse(self.state()['team']['planEdit'])
+        self.ui._Request('3|board_edit|b2|Neuer Titel||10')
+        self.ui._Request('4|board_edit|b2|||01')  # a second player clears only the note
+        self.ui._Request('5|board_edit|b2|||00')
+        self.assertEqual(list(self.lua.eval('writes').values()), ['b2|title|Neuer Titel', 'b2|text|'])
+
     def test_guests_cannot_pick_or_start(self):
         self.lua.execute('ui.SetFrontend(menuHud); view.role, view.stage = "client", "lobby"')
         self.lua.execute('ui._Request("1|choose|save|1"); ui._Request("2|start|")')

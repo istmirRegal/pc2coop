@@ -36,6 +36,9 @@ function H.DestroyExistingParts(self, set) return H.EditExistingParts(self, set)
 function H.StartEditingPart_Scenery(self, e) return e end
 function H.StartEditingParts_Scenery(self, es) return es end
 function H.GetFullUndoChangeList(self) return {hierarchy = self} end
+function H.ModifyUtilityConnection(self, a, b, on)
+    cableCalls[#cableCalls+1] = {a, b, on}
+end
 local function newHierarchy() return setmetatable({ops = {}}, meta) end
 -- Paths and pools: volumes by id (ids differ between games), chunks by entity.
 fakeVolumes = {}          -- id -> x of the path
@@ -267,7 +270,7 @@ class SyncTests(unittest.TestCase):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(FAKE_GAME)
         self.lua.execute('records = {}')
-        for name in ('shared', 'dlc', 'world', 'rides', 'visitor', 'crew'):
+        for name in ('shared', 'dlc', 'world', 'rides', 'visitor', 'crew', 'appearance'):
             source = (SOURCE.parent / f'{name}.lua').read_text(encoding='utf8')
             self.lua.eval('function(n, s) package.preload["pc2coop." .. n] = function() return assert(load(s, n, "t", _G))() end end')(name, source)
         recorder = (SOURCE.parent / 'recorder.lua').read_text(encoding='utf8')
@@ -804,6 +807,81 @@ class VolumeTests(unittest.TestCase):
         self.replay(batch)
         self.assertEqual(list(self.lua.eval('volumeLog').values()), ['removed 70'])
         self.assertEqual(len(self.records('sync:cmd|')), 1, 'not sent back')
+
+    def test_cables_use_receiver_endpoints_and_replay_connect_and_disconnect(self):
+        self.lua.execute('''
+            cableCalls = {}
+            local w, V, q = api.world.GetWorldAPIs(), require("Vector3"), require("Quaternion").Identity
+            w.infrastructure = {EntityIsUtilityComponent = function(_, id) return id > 0 end,
+                IsUtilityType = function(_, id, kind) return kind == 2 end}
+            game.parts[100] = {entity=13, resource="PowerPost", p=V:new(1,2,3), q=q}
+            game.parts[101] = {entity=14, resource="Generator", p=V:new(6,2,3), q=q}
+            local h = w.editors:CreateUndoOperationsHierarchy()
+            h:ModifyUtilityConnection(13,14,true)
+            h:ModifyUtilityConnection(13,14,false)
+            local _, p = api.undo.PreviewChangeList(h:GetFullUndoChangeList())
+            api.undo.CommitPreview(p)
+        ''')
+        self.tick()
+        batch = self.batch()
+        self.assertIn('uPowerPost:1:2:3', batch)
+        self.lua.execute('game.parts[100].entity = 250; game.parts[101].entity = 199; cableCalls = {}')
+        self.replay(batch)
+        self.assertEqual([list(v.values()) for v in self.lua.eval('cableCalls').values()],
+                         [[250, 199, True], [250, 199, False]])
+        self.assertEqual(len(self.records('sync:cmd|')), 1)
+
+    def test_workshop_appearance_round_trip_without_the_blueprint(self):
+        self.lua.execute('''
+            local w, V = api.world.GetWorldAPIs(), require("Vector3")
+            local labels, colors = {}, {}
+            w.scenery.IsSignPart = function() return true end
+            w.scenery.GetPartScaleData = function() return {nScale = 1.75} end
+            w.scenery_signage = {
+                GetTextOnSign = function(_, p) return labels[p] or "" end,
+                SetTextOnSign = function(_, edit, value) labels[edit.part] = value end,
+                CreateSetTextEditOperation = function() end}
+            w.scenery_flexicolour = {
+                GetFlexiColourForPartID = function(_, p)
+                    return {Paint = {{vColour = colors[p] or V:new(0,0,0)}}}
+                end,
+                SetFlexiColourForPartID = function(_, h, p, tag, value) colors[p] = value end}
+        ''')
+        label = 'Grüße | Gate 1, 🌊'
+        field = 'Paint=ff8000,~' + label.encode().hex()
+        self.sync.Receive('U|1|workshop|Sam|1|Sign|1|0|1|0|0|0|1|1.75|' + field)
+        self.tick(60)
+        self.assertEqual(self.lua.eval('api.world.GetWorldAPIs().scenery_signage:GetTextOnSign(sync.LocalPart("workshop"))'), label)
+        self.assertEqual(self.lua.eval('require("pc2coop.appearance").Read(api.world.GetWorldAPIs(), sync.LocalPart("workshop"))'), field)
+        self.assertEqual(self.records('sync:desync|'), [])
+        SyncTests.local_build(self)
+        self.assertTrue(any('|1.75|Paint=000000,~' in op for op in self.records('sync:up|')))
+
+    def test_large_composite_reads_individual_scales_and_limits_work_per_tick(self):
+        self.lua.execute('''
+            local w, V, q = api.world.GetWorldAPIs(), require("Vector3"), require("Quaternion").Identity
+            local ids, methods = {}, getmetatable(game.newHierarchy()).__index
+            local edit = methods.EditExistingPart
+            reads = 0
+            methods.EditExistingPart = function(h, p, ...)
+                local obj = edit(h, p, ...)
+                obj.GetScale = function() return p / 100 end
+                reads = reads + 1
+                return obj
+            end
+            w.scenery.GetPartScaleData = function() return {nMinScale = 0.1, nMaxScale = 4} end
+            for i = 100, 195 do
+                game.parts[i] = {entity=1000+i, resource="Fern", p=V:new(i*10,0,0), q=q}
+                ids[#ids+1] = i
+            end
+            sync.NoteCommittedParts(ids, 1)
+        ''')
+        self.tick(1)
+        self.assertLessEqual(self.lua.eval('reads'), 8)
+        self.tick(32)
+        ups = self.records('sync:up|')
+        self.assertEqual(len(ups), 96)
+        self.assertTrue(any(op.startswith('sync:up|195|') and op.endswith('|1.95') for op in ups))
 
     def test_path_delete_still_recorded_after_the_game_swaps_the_method_table(self):
         # Seen in game: the hierarchy's method table is replaced after a park finished loading.

@@ -135,10 +135,10 @@ install_package() {   # install_package <folder with payload-manifest.json and M
         existed=0
         if [[ -f $tgt ]]; then
             existed=1
-            mkdir -p -- "$(dirname -- "$backups/$rel")" && cp -p -- "$tgt" "$backups/$rel" || rollback
+            (cd -- "$ovl" && mkdir -p -- ".pc2coop-alpha-backups/$stamp/$(dirname -- "$rel")") && cp -p -- "$tgt" "$backups/$rel" || rollback
         fi
         done_t+=("$tgt"); done_existed+=("$existed"); done_rel+=("$rel")
-        mkdir -p -- "$(dirname -- "$tgt")" && cp -f -- "$pkg/Mod/$rel" "$tgt.pc2coop-new" && mv -f -- "$tgt.pc2coop-new" "$tgt" || rollback
+        (cd -- "$ovl" && mkdir -p -- "$(dirname -- "$rel")") && cp -f -- "$pkg/Mod/$rel" "$tgt.pc2coop-new" && mv -f -- "$tgt.pc2coop-new" "$tgt" || rollback
         changed=$((changed + 1))
     done
     # A file the old version owned and the new one does not have goes (with a backup).
@@ -146,7 +146,7 @@ install_package() {   # install_package <folder with payload-manifest.json and M
         [[ -n ${want[$rel]+x} ]] && continue
         tgt=$(safe "$ovl" "$rel")
         if [[ -f $tgt && $(sha "$tgt") == "${owned[$rel]}" ]]; then
-            mkdir -p -- "$(dirname -- "$backups/$rel")" && cp -p -- "$tgt" "$backups/$rel" && rm -f -- "$tgt" || rollback
+            (cd -- "$ovl" && mkdir -p -- ".pc2coop-alpha-backups/$stamp/$(dirname -- "$rel")") && cp -p -- "$tgt" "$backups/$rel" && rm -f -- "$tgt" || rollback
             changed=$((changed + 1))
         fi
     done

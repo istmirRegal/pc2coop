@@ -5,6 +5,12 @@ Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
 ## 2026-11-25 – 2.4.0 (in Arbeit): Koop komplett, Paket P1 Weg 2
 
+- Privater Testbuild 2.4.0. Die Empfängertests für GitHub #3 verbinden und trennen unterschiedlich nummerierte Endpunkte. Die Tests für #4 verwenden einen lokalen Grundbaustein, übertragen RGB und einen mehrsprachigen Schildtext mit Trennzeichen und prüfen einen erneuten Beitritt. Eine Gruppe mit 96 individuell skalierten Teilen wird in Etappen gelesen.
+- Beim Austausch einer Rutschenplattform bleiben Plattform und Rutschen bei nicht lesbarem Bauplan und bei fehlendem DLC erhalten. Wenn der eigentliche Bau nach der separat erforderlichen Abriss-Bestätigung scheitert, kann weiterhin ein Neuabgleich erforderlich sein.
+- Dreier-Simulation mit je 600 Aktionen und drei Netzprofilen, Seed 991. Alle drei erreichten nach der Erholung dieselbe geprüfte Sitzungsansicht. Im stärksten Störprofil gab es 44 simulierte Ausfälle und 277 verlorene Nachrichten. Geprüft wird die Sitzungsebene. GPU, Steam-Verbindungen und Spielphysik sind darin nicht enthalten.
+- P5 Pings (FEAT-136): Menü an der Markierung kennt den Brett-Eintrag dort (`item`), „Merken“,
+  Ändern von Titel und Notiz (`board_edit`), Haken für alle Arten. Lua-Seite mit Unit-Test, Oberfläche
+  und Menüfoto aus Lauf AD. Die vollständige visuelle Abnahme des Bearbeitungsformulars bleibt offen.
 - P3 Einstellungen (FEAT-071): Setter der Info-Fenster gegen `IMMEDIATE_METHODS` abgeglichen (aus den
   entschlüsselten Event-Handlern); neu: Laden-Waren, Warennamen, fairer Preis, `SetComponentOnState`,
   `SetNightLightState`, Entertainer-Spawner, Gehalt/Stufe/Schulung (Personal als `eC<ref>` über

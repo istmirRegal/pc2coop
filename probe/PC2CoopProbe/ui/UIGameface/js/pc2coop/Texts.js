@@ -113,7 +113,8 @@ const EXACT = {
     'Brett des Parks': 'Park board', 'Alles auf dem Brett steht auch als Marker im Park. Aufgaben brauchen keinen Ort.':
         'Everything on the board also shows as a marker in the park. Tasks need no place.',
     'Noch nichts geplant.': 'Nothing planned yet.', 'Wieder offen': 'Reopen', 'Erledigt': 'Done', 'Dafür': 'For', 'Dagegen': 'Against',
-    'Löschen': 'Delete', '+ Neuer Eintrag': '+ New entry', 'Neuer Eintrag': 'New entry', 'Art': 'Type', 'Titel': 'Title',
+    'Löschen': 'Delete', 'Ändern': 'Edit', 'Speichern': 'Save', 'Eintrag ändern': 'Edit entry', 'Merken': 'Keep',
+    '+ Neuer Eintrag': '+ New entry', 'Neuer Eintrag': 'New entry', 'Art': 'Type', 'Titel': 'Title',
     'Aufgabe': 'Task', 'Baugebiet': 'Build zone', 'Vorschlag': 'Proposal', 'Kommentar': 'Comment', 'Treffpunkt': 'Meeting point',
     'Name des Gebiets ("Wikingerland")': 'Name of the zone ("Viking Land")', 'Was ist zu tun?': 'What needs doing?',
     'Idee ("Wildwasserbahn am See?")': 'Idea ("Rapids ride by the lake?")', 'Auftrag ("Familienattraktion, Wikingerstil")': 'Brief ("Family ride, Viking style")',

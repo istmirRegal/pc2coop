@@ -33,6 +33,7 @@ end
 
 local function snapshot(self)
     local fields = {}
+    local partIds, singleScale
     field(fields, "kind", function() return kind(self) end)
     fields[#fields+1] = "resource=" .. scalar(self.sPropToMake)
     fields[#fields+1] = "preview=" .. scalar(self.previewToken)
@@ -43,18 +44,19 @@ local function snapshot(self)
         field(fields, "scale", function() return object:GetScale() end)
         local ids = self.sceneryAPI:GetMoveObjectPartIDs(object)
         if global.type(ids) == "table" then
-            local okScale, scale = global.pcall(function() return object:GetScale() end)
+            partIds = ids
+            if #ids == 1 then
+                local ok, value = global.pcall(function() return object:GetScale() end)
+                if ok then singleScale = value end
+            end
             for i = 1, global.math.min(#ids, MAX_PARTS) do
                 fields[#fields+1] = "part" .. i .. "=" .. scalar(ids[i])
-                if okScale then
-                    global.pcall(function() global.require("pc2coop.sync").NoteScale(ids[i], scale) end)
-                end
             end
         end
     else
         fields[#fields+1] = "moveObject=<nil>"
     end
-    return global.table.concat(fields, " | ")
+    return global.table.concat(fields, " | "), partIds, singleScale
 end
 
 function Capture.Install(module, emit)
@@ -66,9 +68,10 @@ function Capture.Install(module, emit)
     end
     module.CommitPreview = function(self, ...)
         -- pcall surrounds diagnostics only. Original coroutine and errors propagate.
-        local ok, before = global.pcall(snapshot, self)
+        local ok, before, ids, singleScale = global.pcall(snapshot, self)
         if not ok then before = "snapshot-error:" .. scalar(before) end
         local results = pack(original(self, ...))
+        if ids then global.pcall(function() global.require("pc2coop.sync").NoteCommittedParts(ids, singleScale) end) end
         global.pcall(emit, "commit-complete | " .. before)
         return global.table.unpack(results, 1, results.n)
     end

@@ -72,6 +72,49 @@ class MarkTests(unittest.TestCase):
     def dots(self):
         return [tuple(p.values()) for e, p in self.lua.eval('positions').items()]
 
+    def test_a_missing_part_between_models_keeps_the_right_ghosts_and_releases_them(self):
+        self.lua.execute('''
+            lookups = {}
+            api.entity.FindPrefab = function(name)
+                lookups[name] = (lookups[name] or 0) + 1
+                return name == "tree" or name == "tree_game" or name == "rock" or name == "rock_game"
+            end
+            local q = require("Quaternion").Identity
+            q.WithX = function(self) return self end
+            q.WithY, q.WithZ, q.WithW = q.WithX, q.WithX, q.WithX
+            function part(name) return {model = true, resource = name, x = 2, y = 0, z = 5} end
+            player = {sid = "a", x = 1, y = 0, z = 1, fx = 2, fy = 0, fz = 5,
+                      hold = {items = {part("missing"), part("tree"), part("rock")}}}
+            function step() viz.Update({player}, {}, "ffa94d", 1 / 60, {}) end
+            function models(name) local n = 0; for _, v in pairs(spawned) do if v == name then n = n + 1 end end; return n end
+            for _ = 1, 20 do step() end
+        ''')
+        self.assertEqual(self.lua.eval('lookups.missing'), 1)
+        self.assertEqual(self.lua.eval('models("tree"), models("rock")'), (1, 1))
+        self.lua.execute('player.hold.items = {part("rock"), part("missing"), part("tree")}; step()')
+        self.assertEqual(self.lua.eval('models("tree"), models("rock")'), (1, 1))
+        self.lua.execute('player.hold = nil; step()')
+        self.assertEqual(self.lua.eval('models("tree"), models("rock")'), (0, 0))
+        self.lua.execute('player.hold = {items = {part("missing"), part("tree")}}; step()')
+        self.frames(1, '{}')  # disconnect with an active preview
+        self.assertEqual(self.lua.eval('count(spawned), viz.Stats().entities'), (0, 0))
+
+    def test_transient_transform_failure_recovers_and_a_visitor_without_art_has_a_marker(self):
+        self.lua.execute('''
+            local original = api.transform.SetPosition
+            api.transform.SetPosition = function() error("world changing") end
+            function frame()
+                viz.Update({{sid = "p", x = 2, y = 1, z = 3, act = "Besucher"}}, {}, "ffa94d", 1 / 60, {})
+            end
+            frame()
+            api.transform.SetPosition = original
+        ''')
+        self.assertTrue(self.lua.eval('viz.Stats().failed'))
+        self.assertEqual(self.lua.eval('count(spawned)'), 0)
+        self.lua.execute('for _ = 1, 240 do frame() end')
+        self.assertFalse(self.lua.eval('viz.Stats().failed'))
+        self.assertTrue(any(abs(y - 1.12) < 0.01 for _, y, _ in self.dots()))
+
     def test_a_mark_on_an_object_blinks_its_outline_and_draws_nothing(self):
         mark = '{{sid = "200", x = 5, y = 0, z = 5, age = 0.1, entity = 77}}'
         states = set()

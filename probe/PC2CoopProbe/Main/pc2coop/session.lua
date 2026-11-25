@@ -15,7 +15,7 @@ local World = global.require("pc2coop.world")
 local shared = global.require("pc2coop.shared")
 
 -- Mod version; must match the database's probeVersion (checked by the tests).
-Session.VERSION = "2.3.1"
+Session.VERSION = "2.4.0"
 -- Errors with their stack, written sparingly (guard.lua); the last messages for a report.
 Session._guard = global.require("pc2coop.guard")
 Session._ring = {}
@@ -367,6 +367,7 @@ local function upsertLine(gid)
     local s = objects[gid]
     return global.table.concat({"U", gid, clean(s.last), global.tostring(s.rev), s.res,
         num(s.p[1]), num(s.p[2]), num(s.p[3]), num(s.q[1]), num(s.q[2]), num(s.q[3]), num(s.q[4]), num(s.s)}, "|")
+        .. (s.appearance and s.appearance ~= "" and ("|" .. s.appearance) or "")
 end
 
 local function nameOf(sid) return players[sid] and players[sid].name or "?" end
@@ -472,7 +473,8 @@ local function refuseLocked(sid, gid)
         local state = sync.StateOf and sync.StateOf(gid)
         if state then
             out[#out+1] = {sid, global.table.concat({"U", gid, "Park", "0", state.res, num(state.p[1]), num(state.p[2]),
-                num(state.p[3]), num(state.q[1]), num(state.q[2]), num(state.q[3]), num(state.q[4]), num(state.s)}, "|")}
+                num(state.p[3]), num(state.q[1]), num(state.q[2]), num(state.q[3]), num(state.q[4]), num(state.s)}, "|")
+                .. (state.appearance and state.appearance ~= "" and ("|" .. state.appearance) or "")}
         end
     end
     return out
@@ -496,8 +498,9 @@ function Session._RefuseContent(sid, need, quiet)
     return true
 end
 
-local function authorityUp(sid, part, gid, rev, res, p, q, s, need)
+local function authorityUp(sid, part, gid, rev, res, p, q, s, need, appearance)
     if not validResource(res) or not validGid(gid) then return {} end
+    if appearance and not global.require("pc2coop.appearance").Decode(appearance) then return {} end
     if lockedByOther(sid, gid) then return refuseLocked(sid, gid) end
     if gid == "" and contentGuard and need and need > 0 then
         -- A new object from a DLC: built only when everyone owns that DLC.
@@ -512,7 +515,7 @@ local function authorityUp(sid, part, gid, rev, res, p, q, s, need)
         end
     end
     local name = nameOf(sid)
-    local state = {res = res, p = p, q = q, s = s, last = name}
+    local state = {res = res, p = p, q = q, s = s, appearance = appearance, last = name}
     if gid == "" then
         counter = counter + 1
         gid = global.string.format("%s-%d", global.string.sub(sid, -6), counter)
@@ -837,7 +840,7 @@ local function hostChange(sid, f)
     if f[1] and not Session._Allow(sid, f[1]) then return end
     if f[1] == "up" and #f >= 13 then
         local p, q, s = numbers(f, 6, 8), numbers(f, 9, 12), numbers(f, 13, 13)
-        if p and q and s then deliver(authorityUp(sid, f[2], f[3], global.tonumber(f[4]), f[5], p, q, s[1], global.tonumber(f[14]))) end
+        if p and q and s then deliver(authorityUp(sid, f[2], f[3], global.tonumber(f[4]), f[5], p, q, s[1], global.tonumber(f[14]), f[15])) end
     elseif f[1] == "del" and #f >= 4 then
         deliver(authorityDelete(sid, f[2], f[3], global.tonumber(f[4])))
     elseif f[1] == "pres" and players[sid] then
@@ -1149,7 +1152,10 @@ function Session.OnSyncLine(line)
     if kind == "up" then
         local part, gid = global.string.match(rest, "^(%d+)|([^|]*)|")
         local need = gid == "" and World.RequiredDLC and World.RequiredDLC(global.tonumber(part)) or 0
-        if need and need > 0 then wire = wire .. "|" .. global.math.floor(need) end
+        local appearance = split(rest, "|")[13]
+        if appearance then
+            wire = "up|" .. rest:match("^(.*)|[^|]*$") .. "|" .. global.math.floor(need or 0) .. "|" .. appearance
+        elseif need and need > 0 then wire = wire .. "|" .. global.math.floor(need) end
     end
     if role == "host" then hostChange(me, split(wire, "|"))
     elseif hostId then send(hostId, wire) end
@@ -2763,7 +2769,8 @@ function Session._HostRefused(seq, rest)
     local owner = objects[gid] and objects[gid].last or "?"
     if state then
         local current = objects[gid] or {rev = 0, creator = "Park"}
-        objects[gid] = {res = state.res, p = state.p, q = state.q, s = state.s, rev = current.rev + 1, last = "Host", creator = current.creator}
+        objects[gid] = {res = state.res, p = state.p, q = state.q, s = state.s, appearance = state.appearance,
+            rev = current.rev + 1, last = "Host", creator = current.creator}
         deliver(others(me, upsertLine(gid)))
         addFeed("Änderung von " .. owner .. " zurückgenommen: " .. why)
     else

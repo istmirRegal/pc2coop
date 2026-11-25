@@ -18,7 +18,7 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | Nachricht | Felder | Zweck | Funktion |
 |---|---|---|---|
 | `hello` | name, baseline, mode, version, game, dlc, mods | Anmelden; mode = lobby/needpark/loaded/live | FEAT-025, FEAT-029 |
-| `up` | Teil-Zustand (13+ Felder) | Szenerie-Teil neu/geändert | FEAT-060 |
+| `up` | Teil-Zustand mit Größe, optional DLC-Maske und Aussehen | Szenerie neu/geändert. Bei vorhandenem Aussehen steht immer die DLC-Maske davor, auch bei 0. | FEAT-060 |
 | `del` | gid, … | Szenerie-Teil gelöscht | FEAT-060 |
 | `cmd` | Batch, dlc (seit 2.3.1, nur wenn > 0) | abgespielte Editor-Aufrufe; dlc = DLC-Bits der Fahrgeschäfte darin, der Host gibt nichts weiter, was einem Spieler fehlt | FEAT-065, FEAT-038 |
 | `ride` | key alt, key neu, Datei, dlc (seit 2.3.1, nur wenn > 0) | Bahn als Bauplan-Datei; dlc wie bei `cmd` | FEAT-072, FEAT-038 |

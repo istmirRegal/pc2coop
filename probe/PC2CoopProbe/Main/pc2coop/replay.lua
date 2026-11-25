@@ -28,6 +28,7 @@ local isOurs = function() return false end
 local send = function() end
 local entityToGid = function() return nil end
 local gidToEntity = function() return nil end
+local utilityRef, resolveUtility
 local raw = {}                  -- "api.Method" -> original function
 local spec = {}                 -- "api.Method" -> {kind, ...}
 local byToken = {}              -- preview token -> record
@@ -124,6 +125,10 @@ OBJECT_METHODS.volumes.CreateMoveObjectHeightStick = {composite = 1, hierarchy =
 OBJECT_METHODS.volumes.CreateMoveObjectsForSelection = {unsupported = "Wege mit dem Widget bearbeiten"}
 -- Methods of the change-list hierarchy (userdata; wrapped on its shared method table).
 local HIER_METHODS = {
+    -- InfrastructureConnectionEditMode: consecutive pairs share one committed hierarchy.
+    ModifyUtilityConnection = {hierarchy = 1, starts = true, utility = 2},
+    -- SceneryUtils.RemoveConnectionsAndGatherCleanUp, before the affected parts are deleted.
+    RemoveAllConnectionsFromEntity = {hierarchy = 1, starts = true, utility = 1},
     -- Path tool, delete under the cursor (VolumeEditHelper.TryDeleteUnderCursor).
     RemoveVolume = {hierarchy = 1, volumes = {2}, starts = true},
     -- Delete of a selection with paths or pools (SceneryUtils._StartDeletePools).
@@ -354,7 +359,9 @@ end
 local function encodeCall(name, args, ctx, entities)
     local parts = {}
     for i = 1, args.n do
-        if ctx.volumesAt and ctx.volumesAt[i] then
+        if ctx.utility and i > 1 and i <= 1 + ctx.utility then
+            parts[i] = utilityRef(args[i])
+        elseif ctx.volumesAt and ctx.volumesAt[i] then
             parts[i] = encodeVolume(args[i])
         elseif ctx.chunksAt and ctx.chunksAt[i] then
             parts[i] = encodeChunk(args[i])
@@ -467,7 +474,7 @@ local function onCall(name, s, self, args, results)
         record.outline[record.refs[composite]] = true
     end
     local ctx = {refs = record.refs, hierarchyAt = s.hierarchy, changeListAt = s.changelist,
-        volumesAt = s.volumesAt, chunksAt = s.chunksAt, groupsAt = s.groupsAt, pull = pullToken}
+        volumesAt = s.volumesAt, chunksAt = s.chunksAt, groupsAt = s.groupsAt, utility = s.utility, pull = pullToken}
     if s.kind == "operation" then ctx.operation = args[1] end
     local text = encodeCall(name, args, ctx, s.entities)
     local resultType = global.type(results[1])
@@ -509,12 +516,13 @@ local function wrap(apis, key, method, s)
     return true
 end
 
-function Replay.Init(logger, oursFunction, sender, toGid, fromGid)
+function Replay.Init(logger, oursFunction, sender, toGid, fromGid, toUtility, fromUtility)
     emit = logger
     isOurs = oursFunction or isOurs
     send = sender or send
     entityToGid = toGid or entityToGid
     gidToEntity = fromGid or gidToEntity
+    utilityRef, resolveUtility = toUtility, fromUtility
 end
 
 function Replay.Install()
@@ -582,7 +590,7 @@ function Replay.Install()
     for method, s in global.pairs(HIER_METHODS) do
         local name = "hier." .. method
         spec[name] = {kind = "object", hierarchy = s.hierarchy, composite = s.composite, starts = s.starts,
-            volumesAt = set(s.volumes), chunksAt = set(s.chunks)}
+            volumesAt = set(s.volumes), chunksAt = set(s.chunks), utility = s.utility}
         -- Replay calls the method on its own hierarchy (our wrapper skips it there: ours()).
         raw[name] = function(_, h, ...) return h[method](h, ...) end
         count = count + 1
@@ -814,7 +822,8 @@ function Replay.Apply(batches, commit, begin, finish, progress)
                 global.assert(name and raw[name], "unknown call " .. global.tostring(text))
                 local key = global.string.match(name, "^([%w_]+)%.")
                 local args = splitArgs(argText)
-                if (global.string.sub(name, 1, 8) == "volumes." or global.string.sub(name, 1, 5) == "hier.")
+                local utility = spec[name] and spec[name].utility
+                if not utility and (key == "volumes" or key == "hier")
                     and not volumeBlock and not livePreview then
                     -- Same frame the path editor builds around its calls (VolumeEditHelper.BeginPreview).
                     local h = getHierarchy()
@@ -824,7 +833,23 @@ function Replay.Apply(batches, commit, begin, finish, progress)
                     volumeBlock, usedVolumes = true, true
                 end
                 local values = {}
-                for i, a in global.ipairs(args) do values[i] = decode(a, ctx) end
+                if utility then
+                    global.assert(not immediate and not resultRef and args[1] == "@h"
+                        and global.table.concat(args, ",") == argText, "bad utility call")
+                    global.assert(utility == 1 and #args == 2 or utility == 2 and #args == 4
+                        and (args[4] == "b0" or args[4] == "b1"), "bad utility arguments")
+                    values[1], values[2] = getHierarchy(), resolveUtility(args[2])
+                    if utility == 2 then
+                        values[3], values[4] = resolveUtility(args[3]), args[4] == "b1"
+                        local infra = apis.infrastructure
+                        global.assert(values[2] ~= values[3] and
+                            ((infra:IsUtilityType(values[2], 1) and infra:IsUtilityType(values[3], 1))
+                            or (infra:IsUtilityType(values[2], 2) and infra:IsUtilityType(values[3], 2))),
+                            "incompatible utility endpoints")
+                    end
+                else
+                    for i, a in global.ipairs(args) do values[i] = decode(a, ctx) end
+                end
                 local block = livePreview and usedVolumes and not immediate
                 if block then getHierarchy():BeginVolumeModificationsBlock() end
                 local result = raw[name](apis[key], global.table.unpack(values, 1, #args))

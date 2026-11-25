@@ -17,6 +17,8 @@ local beacons = {}        -- sid -> {ring, column = {...}}: "here!" pings
 local colour = nil
 local frames = 0
 local failed = false
+local retryAt = 0
+local RETRY_FRAMES = 180
 
 local CHANNEL = 3
 local DISC = "pc_primitive_circle_game"
@@ -186,7 +188,7 @@ local function drop(state)
     if state.figure and state.figure.fig then global.pcall(function() state.figure.fig:Destroy() end)
     else destroy(state.figure and state.figure.entity) end
     for _, dot in global.ipairs(state.dots or {}) do destroy(dot.entity) end
-    for _, ghost in global.ipairs(state.ghosts or {}) do destroy(ghost.entity) end
+    for _, slot in global.ipairs(state.ghosts) do destroy(slot.ghost and slot.ghost.entity) end
     destroy(state.big and state.big.entity)
 end
 
@@ -218,11 +220,14 @@ local function placeGuest(state, p, x, y, z, dt)
     local Figure = global.require("pc2coop.figure")
     dt = dt or 1 / 60
     local g = state.figure
-    if g.look ~= p.look then
-        global.pcall(function() g.fig:Destroy() end)
+    if g.look ~= p.look and frames >= (g.retryAt or 0) then
         local fresh = guestFigure(p)
-        if not fresh then return end
-        state.figure, g = fresh, fresh
+        if fresh then
+            global.pcall(function() g.fig:Destroy() end)
+            state.figure, g = fresh, fresh
+        else
+            g.retryAt = frames + RETRY_FRAMES
+        end
     end
     local at = g.at
     if not at then at = {x, y, z}; g.at = at end
@@ -274,10 +279,15 @@ local function update(p, dt)
     -- A visitor: the figure where the player stands, in the player's colour. The figure is the
     -- marker then: the ground disc and the view dots would cover everything close up.
     local visiting = global.string.find(global.tostring(p.act or ""), "Besucher", 1, true) ~= nil
-    place(state.marker, m[1], visiting and -500 or m[2], m[3], dt)
+    if visiting and not state.figure and frames >= (state.figureRetry or 0) then
+        state.figure = guestFigure(p) or (figureOK() and spawn(FIGURE, 1)) or nil
+        state.figureRetry = frames + RETRY_FRAMES
+    elseif not visiting then
+        state.figureRetry = nil
+    end
+    place(state.marker, m[1], visiting and state.figure and -500 or m[2], m[3], dt)
     local k = sizeAt(m[1], m[2], m[3])
     resize(state.marker, 1 * k)
-    if visiting and not state.figure then state.figure = guestFigure(p) or (figureOK() and spawn(FIGURE, 1)) or nil end
     if state.figure and state.figure.fig then
         if visiting then
             placeGuest(state, p, fx, fy or 0, fz, dt)
@@ -309,23 +319,29 @@ local function update(p, dt)
             big = big or item
         end
     end
-    for i = #state.ghosts, 1, -1 do
-        local ghost = state.ghosts[i]
-        if not wanted[i] or wanted[i].resource ~= ghost.resource then
-            destroy(ghost.entity)
-            global.table.remove(state.ghosts, i)
-        end
+    for i = #state.ghosts, #wanted + 1, -1 do
+        local slot = state.ghosts[i]
+        destroy(slot.ghost and slot.ghost.entity)
+        state.ghosts[i] = nil
     end
     for i, item in global.ipairs(wanted) do
-        local ghost = state.ghosts[i]
-        if not ghost then
-            local prefab = safePrefab(item.resource)
-            ghost = prefab and spawn(prefab, item.scale or 1) or nil
-            if ghost then ghost.resource = item.resource; state.ghosts[i] = ghost else big = big or item end
+        local slot = state.ghosts[i]
+        if not slot or slot.resource ~= item.resource then
+            if slot and slot.ghost then destroy(slot.ghost.entity) end
+            -- Keep the slot even for missing scenery. Later parts must keep their own index.
+            slot = {resource = item.resource, prefab = safePrefab(item.resource)}
+            state.ghosts[i] = slot
         end
+        if slot.prefab and not slot.ghost and frames >= (slot.retryAt or 0) then
+            slot.ghost = spawn(slot.prefab, item.scale or 1)
+            slot.retryAt = frames + RETRY_FRAMES
+        end
+        local ghost = slot.ghost
         if ghost then
             ghost.scale = item.scale or 1
             place(ghost, item.x, item.y, item.z, dt, quaternion(item))
+        else
+            big = big or item
         end
     end
     if big then
@@ -424,7 +440,7 @@ end
 
 function Viz.Update(remote, lockedEntities, hex, dt, pings)
     frames = frames + 1
-    if failed or not enabled then return end
+    if not enabled or (failed and frames < retryAt) then return end
     if pinned then
         local all, allLocked = {}, {}
         for _, p in global.ipairs(remote) do all[#all+1] = p end
@@ -466,9 +482,13 @@ function Viz.Update(remote, lockedEntities, hex, dt, pings)
         end
     end)
     if not ok then
+        if not failed then emit("viz:error|" .. global.tostring(failure)) end
         failed = true
-        emit("viz:error|" .. global.tostring(failure))
+        retryAt = frames + RETRY_FRAMES
         global.pcall(Viz.Clear)
+    elseif failed then
+        failed = false
+        emit("viz:recovered")
     end
 end
 

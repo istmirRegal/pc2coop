@@ -54,6 +54,13 @@ Gemeinsam planen, entscheiden, spielen. Konzept: `docs/KONZEPT.md`. Code:
   (`take`, `proposal`, …). Klasse `ContextMenu` (Mausposition per `mousemove`).
 - **Seit 2.2.0:** auch bei offenem Fenster; ein Eintrag, der im Menü begonnen wurde, schließt
   das Fenster danach wieder (vorher blieb es offen, und das nächste Menü kam nicht).
+- **Seit 2.4.0 (Wunsch des Eigners: Markierungen abhaken, löschen, ändern, mit dem Menü verknüpft):**
+  Liegt an der Stelle ein Brett-Eintrag (≤ 8 m oder sein Radius; `contextState` → `item`), bietet das
+  Menü zuerst „Erledigt“/„Wieder offen“, „Ändern“ (öffnet „Planen“ mit der Zeile im Ändern-Modus;
+  `planEdit`, `planEditSeq`) und „Löschen“; daneben nur „Merken“, „Kommentar“, „Vorschlag“.
+  „Merken“ macht die Markierung zu einer Aufgabe an dieser Stelle (Titel: Fahrgeschäft oder
+  „Markierung“), die im Park als Marker steht. In „Planen“ haben alle Arten den Haken und „Ändern“
+  (UI-Aktionen `board_edit`, `board_edit_end`). Test: `tests/test_ui_lua.py`.
 
 ### FEAT-137 – Übernahme anfragen
 - **Status:** Implemented · **Seit:** 1.12.0

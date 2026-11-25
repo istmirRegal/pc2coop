@@ -22,6 +22,7 @@ local World = global.require("pc2coop.world")
 local shared = global.require("pc2coop.shared")
 local Dlc = global.require("pc2coop.dlc")
 local Crew = global.require("pc2coop.crew")
+local Appearance = global.require("pc2coop.appearance")
 
 local emit = function() end
 local active = false
@@ -66,6 +67,18 @@ local function fmt(n) return global.string.format("%.6g", n) end
 
 local function apis() return global.api.world.GetWorldAPIs() end
 
+local function partScaleData(w, part)
+    if w.scenery and w.scenery.GetPartScaleData then
+        local ok, data = global.pcall(w.scenery.GetPartScaleData, w.scenery, part)
+        if ok and global.type(data) == "table" then
+            local value = data.nScale or data.nCurrentScale
+            if global.type(value) == "number" and value > 0 and value <= 1000 then return value, true end
+            return nil, true
+        end
+    end
+    return nil, false
+end
+
 -- Part state read back from the committed world.
 local function readPart(part)
     local w = apis()
@@ -74,16 +87,16 @@ local function readPart(part)
     local entity = w.placement:PlacementIDToEntityID(part)
     local transform = global.api.transform.CalculateWorldTransform(entity)
     local p, q = transform:GetPos(), transform:GetOr()
-    return {resource = resource, x = p:GetX(), y = p:GetY(), z = p:GetZ(),
+    local scale = partScaleData(w, part) or scaleHint[part] or 1
+    return {resource = resource, scale = scale, appearance = Appearance.Read(w, part), x = p:GetX(), y = p:GetY(), z = p:GetZ(),
         qx = q:GetX(), qy = q:GetY(), qz = q:GetZ(), qw = q:GetW()}
 end
 
--- Scale is not readable from the committed world; the capture hook notes it per part,
--- so a pure resize still changes the fingerprint.
+-- Include appearance so an edit of only a sign, paint or scale is still a change.
 local function fingerprint(s, part)
     if not s then return "gone" end
     return global.table.concat({s.resource, fmt(s.x), fmt(s.y), fmt(s.z),
-        fmt(s.qx), fmt(s.qy), fmt(s.qz), fmt(s.qw), fmt(scaleHint[part] or 1)}, "|")
+        fmt(s.qx), fmt(s.qy), fmt(s.qz), fmt(s.qw), fmt(s.scale), s.appearance}, "|")
 end
 
 local function report(part)
@@ -102,7 +115,7 @@ local function report(part)
     emit("sync:up|" .. global.tostring(part) .. "|" .. gid .. "|" .. global.tostring(revision[gid] or 0) .. "|"
         .. state.resource .. "|" .. fmt(state.x) .. "|" .. fmt(state.y) .. "|" .. fmt(state.z) .. "|"
         .. fmt(state.qx) .. "|" .. fmt(state.qy) .. "|" .. fmt(state.qz) .. "|" .. fmt(state.qw) .. "|"
-        .. fmt(scaleHint[part] or 1))
+        .. fmt(state.scale) .. (state.appearance ~= "" and ("|" .. state.appearance) or ""))
 end
 
 local function partsAround(position, radius)
@@ -113,6 +126,54 @@ local function partsAround(position, radius)
         if part and not seen[part] then seen[part] = true; result[#result+1] = part end
     end
     return result
+end
+
+-- The infrastructure editor commits new cable posts before connecting them, sometimes
+-- in the very same frame. Until the host acknowledges a new part, its placement number
+-- only means something on this machine. Publish the part before the edge and identify it
+-- by its prefab and position in that one case.
+local function utilityRef(entity)
+    local w = apis()
+    local part = w.placement:EntityIDToPlacementID(entity)
+    global.assert(part and w.infrastructure:EntityIsUtilityComponent(entity), "unknown utility endpoint")
+    local gid = localToGlobal[part]
+    if gid then return "e" .. gid end
+    local state = readPart(part)
+    global.assert(state, "utility endpoint disappeared")
+    if active then report(part) end
+    return global.table.concat({"u" .. state.resource, fmt(state.x), fmt(state.y), fmt(state.z)}, ":")
+end
+
+local function resolveUtility(ref)
+    local w = apis()
+    local gid = global.string.match(ref, "^e([%w_%.%-]+)$")
+    if gid then
+        local part = #gid <= 64 and globalToLocal[gid]
+        global.assert(part and w.placement:PlacementPartExists(part), "unknown utility object")
+        local entity = w.placement:PlacementIDToEntityID(part)
+        global.assert(w.infrastructure:EntityIsUtilityComponent(entity), "expected utility object")
+        return entity
+    end
+    local name, x, y, z = global.string.match(ref, "^u([%w_%.%-]+):([^:]+):([^:]+):([^:]+)$")
+    global.assert(name and #name <= 96, "bad utility reference")
+    x, y, z = global.tonumber(x), global.tonumber(y), global.tonumber(z)
+    global.assert(x and y and z and global.math.abs(x) < 1e7 and global.math.abs(y) < 1e7
+        and global.math.abs(z) < 1e7, "bad utility position")
+    local position = global.require("Vector3"):new(x, y, z)
+    local found
+    for _, part in global.ipairs(partsAround(position, 0.25)) do
+        if w.placement:GetPartResourceName(part) == name then
+            local entity = w.placement:PlacementIDToEntityID(part)
+            local p = global.api.transform.CalculateWorldTransform(entity):GetPos()
+            if global.math.abs(p:GetX() - x) <= 0.025 and global.math.abs(p:GetY() - y) <= 0.025
+                and global.math.abs(p:GetZ() - z) <= 0.025 and w.infrastructure:EntityIsUtilityComponent(entity) then
+                global.assert(not found, "ambiguous utility endpoint")
+                found = entity
+            end
+        end
+    end
+    global.assert(found, "utility endpoint not found")
+    return found
 end
 
 local function focusPosition()
@@ -149,11 +210,22 @@ local function baseline()
     emit("sync:baseline|" .. baselineCount .. "|new=" .. count)
 end
 
-local function diffAfterLocalCommit(focus)
-    for part in global.pairs(known) do report(part) end
+-- Coalesce commits and bound native readbacks per frame. One Workshop placement can
+-- introduce hundreds of parts. Reading every colour channel of the whole park at once
+-- stalls the editor, especially while the other two players keep building.
+local scan, queued, scanFirst, scanLast = {}, {}, 1, 0
+local measure, scaleReads = {}, {}
+local function queueRead(part)
+    if not queued[part] then
+        scanLast = scanLast + 1
+        scan[scanLast], queued[part] = part, true
+    end
+end
+
+local function queueFocus(focus)
     if focus then
         for _, part in global.ipairs(partsAround(focus, NEW_PART_RADIUS)) do
-            if not known[part] then report(part) end
+            queueRead(part)
         end
     end
 end
@@ -524,7 +596,7 @@ function Sync.StateOf(gid)
     local ok, state = global.pcall(readPart, part)
     if not ok or not state then return nil end
     return {res = state.resource, p = {state.x, state.y, state.z}, q = {state.qx, state.qy, state.qz, state.qw},
-        s = scaleHint[part] or 1}
+        s = state.scale, appearance = state.appearance}
 end
 
 local paused = false
@@ -543,16 +615,72 @@ function Sync.NoteScale(part, scale)
     if global.type(scale) == "number" then scaleHint[part] = scale end
 end
 
+function Sync.NoteCommittedParts(ids, singleScale)
+    if not active then return end
+    if #ids == 1 then Sync.NoteScale(ids[1], singleScale) end
+    for _, part in global.ipairs(ids) do
+        if global.type(part) == "number" then
+            if #ids > 1 then measure[part] = true end
+            queueRead(part)
+        end
+    end
+end
+
+-- Some PC2 parts expose only their permitted scale range. For those, inspect an
+-- individual move object just like the editor. Never preview or commit this hierarchy.
+local function startScaleRead(w, part)
+    local value, scalable = partScaleData(w, part)
+    if value or not scalable then return false end
+    local h = w.editors:CreateUndoOperationsHierarchy()
+    local token = global.api.entity.CreateRequestCompletionToken()
+    local object = h:EditExistingPart(part, nil, token)
+    scaleReads[#scaleReads+1] = {part = part, h = h, object = object, token = token, frame = frames}
+    return true
+end
+
+local function finishScaleReads()
+    for i = #scaleReads, 1, -1 do
+        local r = scaleReads[i]
+        local valid, complete = global.pcall(global.api.entity.HaveRequestsCompleted, r.token)
+        if not valid or complete or frames - r.frame > 300 then
+            if valid and complete and apis().placement:PlacementPartExists(r.part) then
+                local ok, n = global.pcall(function() return r.h:StartEditingPart_Scenery(r.object):GetScale() end)
+                if ok and global.type(n) == "number" and n > 0 and n <= 1000 then scaleHint[r.part] = n end
+            end
+            global.table.remove(scaleReads, i)
+            report(r.part)
+        end
+    end
+end
+
 local function finalizeCommits()
-    local i = 1
+    local i, changed = 1, false
     while i <= #pending do
         local entry = pending[i]
         if entry.wait == nil or global.api.undo.IsOperationComplete(entry.wait) then
             global.table.remove(pending, i)
-            if active then diffAfterLocalCommit(entry.focus) end
+            if active then queueFocus(entry.focus); changed = true end
         else
             i = i + 1
         end
+    end
+    if changed then for part in global.pairs(known) do queueRead(part) end end
+    if active and not applying and not raw.IsBusy() then
+        finishScaleReads()
+        for _ = 1, 48 do
+            if scanFirst > scanLast or #scaleReads >= 8 then break end
+            local part = scan[scanFirst]
+            scan[scanFirst], queued[part] = nil, nil
+            scanFirst = scanFirst + 1
+            local reading = false
+            if (measure[part] or not known[part] and not scaleHint[part]) and apis().placement:PlacementPartExists(part) then
+                measure[part] = nil
+                local ok, started = global.pcall(startScaleRead, apis(), part)
+                reading = ok and started
+            end
+            if not reading then report(part) end
+        end
+        if scanFirst > scanLast then scanFirst, scanLast = 1, 0 end
     end
 end
 
@@ -618,6 +746,24 @@ local function commitList(w, changeList) finishList(w, beginList(changeList), 0)
 
 local function commit(w, hierarchy) commitList(w, hierarchy:GetFullUndoChangeList()) end
 
+-- Stage appearance separately: brand-new part IDs become safe for the signage and
+-- flexicolour APIs only after the placement commits. A blueprint shares one extra commit.
+local function applyAppearance(w, items)
+    local h
+    for _, item in global.ipairs(items) do
+        local wire = item.op.appearance
+        if wire and wire ~= "" and wire ~= Appearance.Read(w, item.part) then
+            local data = global.assert(Appearance.Decode(wire), "bad scenery appearance")
+            h = h or w.editors:CreateUndoOperationsHierarchy()
+            local token = global.api.entity.CreateRequestCompletionToken()
+            local object = h:EditExistingPart(item.part, nil, token)
+            waitFor(function() return global.api.entity.HaveRequestsCompleted(token) end, "appearance-edit")
+            Appearance.Edit(w, h, item.part, h:StartEditingPart_Scenery(object), data)
+        end
+    end
+    if h then commit(w, h) end
+end
+
 local function applyUpsert(op)
     local w, api = apis(), global.api
     local hierarchy = w.editors:CreateUndoOperationsHierarchy()
@@ -644,6 +790,7 @@ local function applyUpsert(op)
     commit(w, hierarchy)
     globalToLocal[op.gid], localToGlobal[part] = part, op.gid
     scaleHint[part] = op.scale
+    applyAppearance(w, {{op = op, part = part}})
     -- Let placement settle before recording, so engine snapping is not echoed back.
     for _ = 1, 5 do global.coroutine.yield() end
     known[part] = fingerprint(readPart(part), part)
@@ -668,7 +815,7 @@ local function applyUpserts(run)
         revision[f[3]] = global.tonumber(f[5])
         if last[f[3]] == i then
             local op = {gid = f[3], resource = resource(f[6]), x = number(f[7]), y = number(f[8]), z = number(f[9]),
-                qx = number(f[10]), qy = number(f[11]), qz = number(f[12]), qw = number(f[13]), scale = number(f[14] or 1)}
+                qx = number(f[10]), qy = number(f[11]), qz = number(f[12]), qw = number(f[13]), scale = number(f[14] or 1), appearance = f[15]}
             local part = globalToLocal[op.gid]
             local token = api.entity.CreateRequestCompletionToken()
             local object
@@ -694,6 +841,7 @@ local function applyUpserts(run)
         globalToLocal[item.op.gid], localToGlobal[item.part] = item.part, item.op.gid
         scaleHint[item.part] = item.op.scale
     end
+    applyAppearance(w, items)
     -- Let placement settle before recording, so engine snapping is not echoed back.
     for _ = 1, 5 do global.coroutine.yield() end
     for _, item in global.ipairs(items) do known[item.part] = fingerprint(readPart(item.part), item.part) end
@@ -753,7 +901,7 @@ local function runOp(f, quiet)
     if kind == "U" then
         revision[f[3]] = global.tonumber(f[5])
         applyUpsert({gid = f[3], resource = resource(f[6]), x = number(f[7]), y = number(f[8]), z = number(f[9]),
-            qx = number(f[10]), qy = number(f[11]), qz = number(f[12]), qw = number(f[13]), scale = number(f[14] or 1)})
+            qx = number(f[10]), qy = number(f[11]), qz = number(f[12]), qw = number(f[13]), scale = number(f[14] or 1), appearance = f[15]})
     elseif kind == "D" then
         revision[f[3]] = nil
         applyDelete({gid = f[3]})
@@ -935,7 +1083,7 @@ function Sync.Tick()
             installDispatcher(); installUndo()
             Replay.Init(emit, ours, function(call)
                 if active then cmdSent = cmdSent + 1; emit("sync:cmd|" .. call) end
-            end, Sync.EntityToGid, Sync.GidToEntity)
+            end, Sync.EntityToGid, Sync.GidToEntity, utilityRef, resolveUtility)
             Replay.Install()
             Rides.Init(emit, ours, Sync.RideKey, Sync.GidToEntity)
             Rides.Install()
@@ -1093,6 +1241,8 @@ function Sync.Stop()
     shared.dlcRefused = nil   -- this instance's callback; it would keep it alive after the park
     shared.onStaff = nil
     Crew.Reset()
+    scan, queued, scanFirst, scanLast, reconcileCursor = {}, {}, 1, 0, nil
+    measure, scaleReads = {}, {}
     Replay.Stop()
     Rides.Stop()
     emit("sync:not-ready")

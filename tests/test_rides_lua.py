@@ -209,6 +209,26 @@ class RidesTests(unittest.TestCase):
         self.assertEqual(list(self.lua.eval('removed').values()), [10])
         self.assertEqual(len(self.lua.eval('loaded')), 0)
 
+    def test_flume_replacement_preserves_original_if_file_unreadable_or_dlc_missing(self):
+        self.lua.execute('''
+            platforms[50] = {x = 9, z = 9, sections = {1}}
+            rides[51] = {x = 1, z = 1, tracked = true, size = 10, platform = 50}
+            local file = "pc2coop-ride-1-7.blueprint"
+            R.FileReady(file)
+            local tools = {waitFor = function(p) assert(p()) end, commit = function() commits = commits + 1 end}
+            local load = manager.LoadBlueprintFromFile
+            manager.LoadBlueprintFromFile = function() return false, "bad file" end
+            local ok, why = pcall(R.Apply, "F9_0_9", "F9_0_9", file, tools)
+            assert(not ok and tostring(why):find("ride%-load"))
+            manager.LoadBlueprintFromFile = load
+            owned = 0
+            fileDlc["/run/" .. file] = 256
+            ok, why = pcall(R.Apply, "F9_0_9", "F9_0_9", file, tools)
+            assert(not ok and tostring(why):find("dlc%-missing"))
+        ''')
+        self.assertEqual(self.lua.eval('commits'), 0)
+        self.assertEqual(len(self.lua.eval('platformMoves')), 0)
+
     def test_a_flume_platform_travels_with_all_its_slides(self):
         self.lua.execute('''
             platforms[50] = {x = 9, z = 9, sections = {1, 2}}

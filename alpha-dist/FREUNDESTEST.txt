@@ -1,0 +1,21 @@
+PC2Coop gemeinsam ausprobieren
+
+Alle drei brauchen Planet Coaster 2 auf Steam, dieselbe Spielversion, ACSE
+und dieselbe Version dieser Mod. ACSE gibt es hier:
+https://www.nexusmods.com/planetcoaster2/mods/1
+
+1. Planet Coaster 2 schließen und diese ZIP vollständig entpacken.
+2. Im entpackten Ordner PC2Coop die PC2Coop-Setup.exe starten und
+   „Installieren“ wählen. Die Mod liegt direkt neben dem Setup.
+3. Das Spiel über Steam starten. Der Host öffnet eine Kopie seines Sandboxparks
+   und lädt im Multiplayer-Menü die beiden Freunde ein. Die Gäste nehmen die
+   Einladung an und lassen die Parkübertragung abschließen.
+
+Probiert zuerst eine Kabelverbindung und ein Workshop-Schild mit eigener
+Beschriftung, Farbe und Größe. Vergleicht die Ansicht an allen drei PCs.
+Besonders aufschlussreich ist, wenn ein Gast wieder beitritt, während die
+anderen weiterbauen. Wichtige Parkstände als eigene Speicherstände behalten.
+
+Falls die Parks auseinanderlaufen, im Multiplayer-Menü einen Neuabgleich
+anstoßen. Bei wiederholten Fehlern unter Einstellungen einen Problembericht
+erstellen und die betroffene Aktion sowie Host oder Gast dazuschreiben.

@@ -10,13 +10,15 @@ falsche Optik. Grundlage: Bericht mit zwei echten PCs (GitHub-Issue #2, 2.3.0). 
 
 | Paket | Inhalt | Stand |
 |---|---|---|
-| P1 Weg 2 Ende zu Ende | Wege, Gelände, Pools, Seen, ebene Fahrgeschäfte, Ein-/Ausgänge: Batch beim Host aufzeichnen, in der Testkopie als Gast über `ops` empfangen, Ergebnis vergleichen; Fehler beheben | offen |
-| P2 Personal und Maskottchen | Einstellen (`StaffPlacementMode._CommitStaffMember`), Entlassen, Verschieben, Zone; Maskottchen = Entertainer | offen |
-| P3 Einstellungen und Status | alle Setter der Info-Fenster (Fahrgeschäfte, Läden, Personal, Park) gegen `IMMEDIATE_METHODS` prüfen | offen |
-| P4 Stabilität | riskante Aufrufe absichern, lange Aufgaben vermeiden, Fehler sichtbar und mit Ausweg (Neu-Abgleich) | offen |
-| P5 Pings | abhaken, löschen, ändern; mit dem Brett (Planen) verknüpft | offen |
-| P6 Mitspieler sehen | Chips, Namen, Figuren, Geister gehaltener Objekte ohne zu nerven | offen |
-| P7 Oberfläche | Umbrüche, Überdeckung, Layout, Symmetrie in allen Reitern (Bilder in der Testkopie) | offen |
+| P1 Editor und Fahrgeschäfte | Aufeinanderfolgende Bauschritte, DLC-Prüfung, Testbetrieb und Ersatz von Rutschenplattformen. | Wege, Gelände und ebenes Fahrgeschäft lokal mit nachgestelltem Gast geprüft. Pools, Seen und längere Achterbahnumbauten über drei PCs offen. |
+| P2 Personal | Einstellen, Versetzen und Entlassen von Personal und Maskottchen. | Empfang im Testpark geprüft. Zonen werden beim Versetzen aus der Position bestimmt. Dienstpläne und selbstständige Bewegungen sind offen. |
+| P3 Betrieb | Zusätzliche Laden-, Licht-, Personal- und Stationsoptionen. | Lua-Regressionstests. Der Vergleich von Betriebszuständen in einer laufenden Dreiergruppe steht aus. |
+| P4 Stabilität | Arbeit nach einem Bauvorgang auf Frames verteilen, Fehler beim Rutschenbauplan vor dem Abriss erkennen. | Automatisch geprüft. Lange Sitzung mit drei Steam-Konten offen. |
+| P5 Pings | Standort als Aufgabe merken, Bretteintrag am Marker öffnen, ändern, abhaken oder löschen. | Menü im Spiel gesehen. Formularlogik getestet. Visuelle Abnahme des Formulars offen. |
+| P6 Mitspieler | Anzeige von Namen, Position und gehaltenen Objekten. | Gemischte Auswahl und fehlende Vorschaumodelle in Lua getestet. Sichtbarkeit in dicht bebauten Parks mit drei Spielern offen. |
+| P7 Oberfläche | Eigene Aktionszeile und Bearbeitungsformular im Planungsreiter. | Prüfung aller Reiter, Auflösungen und UI-Skalierungen im Spiel offen. |
+
+GitHub #3 und #4 gehören zum privaten Testpaket. Kabel setzen und trennen sowie Workshop-Szenerie ohne Abo sind als Regressionen erfasst. Abnahme mit echten Steam-Gästen bleibt offen.
 
 ## Als Nächstes
 

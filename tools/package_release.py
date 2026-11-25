@@ -102,6 +102,7 @@ def build(out: Path, version: str) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--friends", action="store_true", help="Also build a private Windows kit with the matching offline installer")
     args = parser.parse_args()
     report = json.loads((PROJECT / "build/PC2CoopProbe/build-report.json").read_text(encoding="utf8"))
     version = report["probe_version"]
@@ -126,6 +127,20 @@ def main() -> int:
     out.with_name(out.name + ".sha256").write_text(f"{digest}  {out.name}\n", encoding="ascii")
     setup_out = out.with_name("PC2Coop-Setup.exe")
     shutil.copy2(PROJECT / "build/setup/PC2Coop-Setup.exe", setup_out)
+    if args.friends:
+        kit = out.with_name(f"PC2Coop-{version}-Freundestest.zip")
+        with tempfile.TemporaryDirectory(dir=out.parent) as folder:
+            pending = Path(folder) / kit.name
+            with zipfile.ZipFile(out) as payload, zipfile.ZipFile(pending, "w", zipfile.ZIP_DEFLATED) as archive:
+                for name in payload.namelist():
+                    archive.writestr(name, payload.read(name))
+                archive.write(setup_out, "PC2Coop/PC2Coop-Setup.exe")
+                archive.write(PROJECT / "alpha-dist/FREUNDESTEST.txt", "PC2Coop/ZUERST-LESEN.txt")
+            with zipfile.ZipFile(pending) as archive:
+                if archive.testzip() is not None:
+                    raise ValueError("Private kit failed its archive check")
+            pending.replace(kit)
+        kit.with_suffix(".zip.sha256").write_text(f"{sha(kit)}  {kit.name}\n", encoding="ascii")
     # Linux (Steam/Proton): the same job as Setup as a bash script, LF line ends (FEAT-013).
     linux_out = out.with_name("PC2Coop-Linux-install.sh")
     linux_out.write_bytes((PROJECT / "alpha-dist/install-linux.sh").read_bytes().replace(b"\r\n", b"\n"))

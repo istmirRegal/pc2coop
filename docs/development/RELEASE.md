@@ -35,6 +35,8 @@ Setup ebenso (Version und Repository aus `Session.VERSION` und `release.json`).
 python tools/package_release.py
 ```
 
+Für einen privaten Windows-Test baut die Option `--friends` zusätzlich eine ZIP mit Setup und lokalem Payload im selben Ordner. Nach dem vollständigen Entpacken installiert das Setup diese Paketversion. Die beiliegende SHA-256-Datei gehört zur äußeren ZIP.
+
 Ein Paket für alle (ADR-023): `PC2Coop-<x.y.z>.zip` und `PC2Coop-<x.y.z>.zip.sha256`. Es prüft die
 Build-Berichte von OVL, DLL und Setup und bricht ab, wenn eine Quelle seit dem Bauen geändert
 wurde. `check()` lässt kein ACSE (ADR-009), keine Skripte und als Programme nur Setup und die DLL

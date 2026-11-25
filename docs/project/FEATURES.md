@@ -84,12 +84,12 @@ der Bereich nicht, die nächste freie Nummer ab 230.
 
 | ID | Funktion | Status | Seit |
 |---|---|---|---|
-| FEAT-060 | Szenerie-Sync (platzieren, klonen, verschieben, drehen, skalieren, löschen) | Implemented | 1.4.1 |
+| FEAT-060 | Szenerie platzieren, klonen, bewegen, skalieren und löschen. Workshop-Einzelteile mit Schildtext und Flexicolour im 2.4.0-Testpaket. | Implemented | 1.4.1 |
 | FEAT-061 | Host-Autorität und Reihenfolge | Implemented | 1.4.1 |
 | FEAT-062 | Halten und Sperren beim Bearbeiten | Implemented | 1.6.0 |
 | FEAT-063 | Konflikte: spätere Änderung wird zurückgenommen | Implemented | 1.6.0 |
 | FEAT-064 | Gebündelte Übernahme | Implemented | 1.5.0 |
-| FEAT-065 | Replay von Editor-Aufrufen (Gelände, Wege) | Implemented | 1.6.0 |
+| FEAT-065 | Replay von Editor-Aufrufen (Gelände, Wege, Versorgungskabel im 2.4.0-Testpaket) | Implemented | 1.6.0 |
 | FEAT-066 | Stempel und Pools aus Formen | Implemented | 1.12.0 |
 | FEAT-067 | Löschen per Mehrfachauswahl | Implemented | 1.9.1 |
 | FEAT-068 | Seen und Wasserfälle | Implemented-Untested | 1.12.0 |

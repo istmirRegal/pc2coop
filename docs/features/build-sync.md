@@ -11,6 +11,10 @@ Code: `probe/PC2CoopProbe/Main/pc2coop/sync.lua`, `probe/PC2CoopProbe/Main/pc2co
 Host-Logik in `probe/PC2CoopProbe/Main/pc2coop/session.lua`.
 
 ### FEAT-060 – Szenerie-Sync
+
+Ab 2.4.0 liest die Mod Farben und Schildtext am platzierten Teil. Sie überträgt bis zu 16 Flexicolour-Kanäle als RGB und bis zu 768 UTF-8-Bytes Schildtext. Der Gast verwendet sein lokales Bauteil. Eigene Bilddateien, Schriften und fehlende DLC-Ressourcen werden dabei nicht mitgeliefert. Die Größe stammt aus dem Einzelteil oder seinem Editierobjekt. Große Auswahlen werden über mehrere Frames gelesen.
+
+Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Versorger werden über die gemeinsame Objektkennung oder bei neu gesetzten Masten über Typ und Position gefunden. Mehrdeutige Treffer führen zum Fehler und zum üblichen Neuabgleich.
 - **Status:** Implemented · **Seit:** 1.4.1 · **Hängt ab von:** FEAT-061
 - **Funktion:** Deko, Szenerie, Gebäudeteile, Shops: platzieren, klonen, verschieben, drehen,
   Größe ändern, löschen – auch während jemand selbst etwas hält.

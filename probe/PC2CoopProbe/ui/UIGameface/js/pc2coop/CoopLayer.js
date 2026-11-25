@@ -901,7 +901,7 @@ try { document.addEventListener('mousemove', (e) => { mouseAt = { x: e.clientX, 
 // After an own mark (short middle click): what can be done at that spot, as a radial menu around
 // the mouse in the look of the game's Alt radial menu (UX_OVERHAUL.md TP-15). The centre closes it.
 const MARK_ITEMS = { invite: ['collaborate', 'Testfahrt mit allen'], ride: ['rideRider', 'Mitfahren'], comment: ['Pinned', 'Kommentar'],
-    proposal: ['thumbsUp', 'Vorschlag'], area: ['pathArea', 'Baugebiet'], meet: ['marker', 'Treffpunkt'] };
+    proposal: ['thumbsUp', 'Vorschlag'], area: ['pathArea', 'Baugebiet'], meet: ['marker', 'Treffpunkt'], pin: ['clipboard', 'Merken'] };
 class ContextMenu extends StateComponent {
     state = { hover: null };
     render(props, state) {
@@ -917,14 +917,20 @@ class ContextMenu extends StateComponent {
             this.at = { key, x: Math.min(Math.max(m.x, margin), w - margin), y: Math.min(Math.max(m.y, margin), hgt - margin) };
         }
         const items = [];
+        // A board entry right at the mark (P5, 2.4.0): its actions first - tick, change, delete.
+        const entry = ctx.item;
+        if (entry) items.push(['item_done|' + entry.id, 'tick', entry.done ? 'Wieder offen' : 'Erledigt'],
+            ['item_edit|' + entry.id, 'edit', 'Ändern'], ['item_del|' + entry.id, 'delete', 'Löschen']);
         if (ctx.ride) items.push(['invite', ...MARK_ITEMS.invite], ['ride', ...MARK_ITEMS.ride]);
         list(ctx.editors).forEach((e) => items.push(['take|' + e.sid, 'crossedTools', 'Übernahme von ' + e.name]));
-        ['comment', 'proposal', 'area', 'meet'].forEach((k) => items.push([k, ...MARK_ITEMS[k]]));
+        // "Merken" keeps the mark as a task at this spot; next to an entry only the short choices.
+        (entry ? ['pin', 'comment', 'proposal'] : ['pin', 'comment', 'proposal', 'area', 'meet']).forEach((k) => items.push([k, ...MARK_ITEMS[k]]));
         const radius = 7;
         return h('div', { style: { position: 'absolute', left: this.at.x + 'px', top: this.at.y + 'px', width: '0px', height: '0px' } },
             h('div', { style: { position: 'absolute', left: '-10rem', top: '-12.2rem', width: '20rem', display: 'flex', justifyContent: 'center' } },
                 h('div', { style: { padding: '0.15rem 0.8rem', borderRadius: '0.5rem', backgroundColor: C('accent'), color: C('whiteColor'),
-                    fontSize: '1.1rem', boxShadow: '0 0.1rem 0.2rem rgba(0, 0, 0, 0.2)' } }, ctx.ride ? ctx.ride.name : 'Markierung')),
+                    fontSize: '1.1rem', boxShadow: '0 0.1rem 0.2rem rgba(0, 0, 0, 0.2)', maxWidth: '20rem', whiteSpace: 'nowrap',
+                    overflow: 'hidden', textOverflow: 'ellipsis' } }, ctx.ride ? ctx.ride.name : entry ? keep(entry.title) : 'Markierung')),
             items.map(([arg, icon, label], i) => {
                 const angle = i * 2 * Math.PI / items.length;
                 const on = state.hover === arg;
@@ -1317,6 +1323,31 @@ class RestoreConfirm extends preact.Component {
     }
 }
 
+class BoardEditForm extends preact.Component {
+    render({ item, onEnd }, draft) {
+        const field = (name, limit, prompt) => {
+            const change = (e) => this.setState({ [name]: (e && e.text) || '' });
+            return h('div', { style: { margin: '0.3rem 0' } }, h(InputField, {
+                text: draft[name] !== undefined ? draft[name] : item[name], maxInputLength: limit,
+                beginEditOnSelect: true, promptText: literal(prompt), onChange: change, onCommit: change,
+            }));
+        };
+        const save = () => {
+            const clip = (t) => String(t || '').split('|').join(' ').trim();
+            const title = clip(draft.title), note = clip(draft.text);
+            const dirty = (draft.title !== undefined && title !== item.title ? '1' : '0')
+                + (draft.text !== undefined && note !== item.text ? '1' : '0');
+            request('board_edit', [item.id, title, note, dirty].join('|'));
+            onEnd();
+        };
+        return h('div', { style: { padding: '0.3rem 0 0.5rem',
+            borderBottomWidth: '0.05rem', borderBottomStyle: 'solid', borderBottomColor: ACCENT_A(0.15) } },
+            muted('Eintrag ändern · ' + BOARD_WORD[item.kind]), field('title', 60, 'Titel'), field('text', 160, 'Notiz (optional)'),
+            buttons([{ label: 'Abbrechen', onSelect: () => { request('board_edit_end', item.id); onEnd(); } },
+                { label: 'Speichern', onSelect: save }]));
+    }
+}
+
 class Lobby extends StateComponent {
     state = { draft: '', tab: 'save', creative: true, kind: 'task', title: '', text: '', assignee: '', radius: 20 };
     render(props, state) {
@@ -1441,6 +1472,9 @@ class Lobby extends StateComponent {
         const players = list(coop.players);
         // A context action (ping menu) picks the kind once and opens the form; after that the buttons here do.
         const fromContext = team.planSeq && team.planSeq !== state.planSeq;
+        // An entry to change: from its row here, or from the mark's menu (P5, 2.4.0).
+        const editFromMark = team.planEditSeq && team.planEditSeq !== state.planEditSeq && team.planEdit;
+        const editing = editFromMark ? team.planEdit : state.editId;
         const kind = fromContext ? team.planKind : state.kind;
         const formOpen = state.planForm || fromContext;
         const needsPlace = kind !== 'task';
@@ -1463,25 +1497,35 @@ class Lobby extends StateComponent {
         const shown = items.filter((item) => hidden.indexOf(item.kind) < 0);
         if (items.length === 0) out.push(muted('Noch nichts geplant.', { padding: '0.2rem 0 0.4rem' }));
         else if (shown.length === 0) out.push(muted('Alle Einträge sind ausgeblendet.', { padding: '0.2rem 0 0.4rem' }));
-        // Entries as rows with a type icon and icon buttons (TP-17): tick, thumbs, who, take me there, delete.
-        shown.forEach((item) => out.push(h('div', { key: item.id, style: { display: 'flex', alignItems: 'center', padding: '0.3rem 0',
+        // The entry being changed: its form first, so it is in view (from the mark's menu too).
+        const editItem = editing && items.find((item) => item.id === editing);
+        if (editItem) out.push(h(BoardEditForm, { key: 'edit-' + editItem.id + '-' + team.planEditSeq, item: editItem,
+            onEnd: () => this.setState({ editId: null, planEditSeq: team.planEditSeq }) }));
+        // Entries (TP-17, 2.4.0): title and info on one line each (cut with "…" instead of wrapping
+        // word by word beside six buttons - owner's complaint about odd line breaks), the note
+        // below, the round buttons on their own line: tick, change, thumbs, who, take me there, delete.
+        const oneLine = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
+        shown.forEach((item) => out.push(h('div', { key: item.id, style: { padding: '0.3rem 0',
             borderBottomWidth: '0.05rem', borderBottomStyle: 'solid', borderBottomColor: ACCENT_A(0.15) } },
-            glyph('img/icons/' + (BOARD_ICON[item.kind] || 'clipboard') + '.svg', '1.2rem', false,
-                { marginRight: '0.5rem', filter: C('accentText-filter'), opacity: item.done ? 0.55 : 1 }),
-            h('div', { style: { flexGrow: 1, flexShrink: 1, minWidth: 0, opacity: item.done ? 0.55 : 1 } },
-                h('div', null, item.done ? '✓ ' : null, keep(item.title)),
-                muted(BOARD_WORD[item.kind] + ' · ' + item.by + (item.assignee ? ' → ' + item.assignee : '')
-                    + (item.kind === 'proposal' ? ' · ' + item.yes + ' dafür, ' + item.no + ' dagegen' : '')),
-                item.text && h('div', { style: { fontSize: '0.9rem' } }, keep(item.text))),
-            item.kind === 'task' && iconButton('tick', item.done ? 'Wieder offen' : 'Erledigt',
-                () => request('board_done', item.id + '|' + (item.done ? '0' : '1')), item.done),
-            item.kind === 'proposal' && iconButton('thumbsUp', 'Dafür', () => request('board_vote', item.id + '|1'), item.myVote === '1'),
-            item.kind === 'proposal' && iconButton('thumbsDown', 'Dagegen', () => request('board_vote', item.id + '|0'), item.myVote === '0'),
-            (item.kind === 'task' || item.kind === 'area') && !item.done && iconButton('footerGuests',
-                'Zuständig – ' + (item.assignee || 'alle') + '. Klicken wechselt zu ' + (nextName(item.assignee) || 'alle') + '.',
-                () => request('board_assign', item.id + '|' + nextName(item.assignee))),
-            item.x !== false && iconButton('takemeto', 'Hinbringen', () => request('goto', item.x + '|' + item.z)),
-            iconButton('delete', 'Löschen', () => request('board_del', item.id)))));
+            h('div', { style: { display: 'flex', alignItems: 'center', opacity: item.done ? 0.55 : 1 } },
+                glyph('img/icons/' + (BOARD_ICON[item.kind] || 'clipboard') + '.svg', '1.2rem', false,
+                    { marginRight: '0.5rem', flexShrink: 0, filter: C('accentText-filter') }),
+                h('div', { style: { flexGrow: 1, flexShrink: 1, minWidth: 0 } },
+                    h('div', { style: oneLine }, item.done ? '✓ ' : null, keep(item.title)),
+                    muted(BOARD_WORD[item.kind] + ' · ' + item.by + (item.assignee ? ' → ' + item.assignee : '')
+                        + (item.kind === 'proposal' ? ' · ' + item.yes + ' dafür, ' + item.no + ' dagegen' : ''), oneLine))),
+            item.text && h('div', { style: { fontSize: '0.9rem', margin: '0.1rem 0 0 1.7rem', opacity: item.done ? 0.55 : 1 } }, keep(item.text)),
+            h('div', { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginTop: '0.2rem' } },
+                iconButton('tick', item.done ? 'Wieder offen' : 'Erledigt',
+                    () => request('board_done', item.id + '|' + (item.done ? '0' : '1')), item.done),
+                iconButton('edit', 'Ändern', () => this.setState({ editId: item.id, planEditSeq: team.planEditSeq }), item.id === editing),
+                item.kind === 'proposal' && iconButton('thumbsUp', 'Dafür', () => request('board_vote', item.id + '|1'), item.myVote === '1'),
+                item.kind === 'proposal' && iconButton('thumbsDown', 'Dagegen', () => request('board_vote', item.id + '|0'), item.myVote === '0'),
+                (item.kind === 'task' || item.kind === 'area') && !item.done && iconButton('footerGuests',
+                    'Zuständig – ' + (item.assignee || 'alle') + '. Klicken wechselt zu ' + (nextName(item.assignee) || 'alle') + '.',
+                    () => request('board_assign', item.id + '|' + nextName(item.assignee))),
+                item.x !== false && iconButton('takemeto', 'Hinbringen', () => request('goto', item.x + '|' + item.z)),
+                iconButton('delete', 'Löschen', () => request('board_del', item.id))))));
         if (!formOpen) {
             out.push(h('div', { key: 'new', style: { marginTop: '0.5rem' } }, buttons([{ label: '+ Neuer Eintrag', onSelect: () => this.setState({ planForm: true }) }])));
             return out;

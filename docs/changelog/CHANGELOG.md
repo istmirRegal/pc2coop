@@ -5,6 +5,16 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 
 ## Unveröffentlicht
 
+## 2.4.0 – 2026-11-25 (privater Testbuild)
+
+- Verbindungen zwischen Versorgungskomponenten werden beim Setzen und Trennen erfasst. Die anderen Spieler lösen die beiden Endpunkte in ihrem eigenen Park auf.
+- Bei Workshop-Szenerie reisen die verfügbaren Farbkanäle, Schildtexte und die gelesene Einzelteilgröße mit den Bauteilen. Ein fehlendes Workshop-Abo erfordert dafür keinen zusätzlichen Download. Benötigte Spielinhalte müssen vorhanden sein.
+- Beim Austausch einer Rutschenplattform prüft die Mod zuerst, ob sie den neuen Bauplan lesen kann und ob sie den benötigten DLC besitzt. In beiden Fehlerfällen bleibt die alte Plattform stehen.
+- Bei einer gehaltenen Auswahl mit fehlendem Vorschaumodell bleiben die verfügbaren Geister den richtigen Objekten zugeordnet.
+
+- **Markierungen und Brett verbunden:** Markierst du (Mittelklick) einen Eintrag des Bretts, kannst du
+  ihn direkt abhaken, ändern oder löschen. „Merken“ macht eine Markierung zu einer Aufgabe an der
+  Stelle. Im Reiter „Planen“ lassen sich alle Einträge abhaken und ändern.
 - **Mehr Einstellungen für alle:** Was ein Laden verkauft, eigene Warennamen und „fairer Preis“,
   Lichter an/aus und ihr Nachtmodus, Maskottchen-Bühnen an Bahnen, Gehalt und Schulung von
   Personal und der Name eines Fahrgeschäfts gelten jetzt bei allen.

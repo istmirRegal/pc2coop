@@ -2,7 +2,7 @@
 local global = _G
 local api = global.api
 local LuaDB = {}
-local probeVersion = "2.3.1"
+local probeVersion = "2.4.0"
 local diagnostic
 local viewHookResult = "not-run"
 local unmapHookResult = "not-run"

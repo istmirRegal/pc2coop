@@ -43,7 +43,7 @@ class Peer:
         self.sid, self.name = sid, name
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(FAKES)
-        for module in ('shared', 'dlc', 'world', 'rides', 'visitor', 'board', 'figure', 'shop', 'guard', 'lang', 'crew'):
+        for module in ('shared', 'dlc', 'world', 'rides', 'visitor', 'board', 'figure', 'shop', 'guard', 'lang', 'crew', 'appearance'):
             source = (SOURCE.parent / f'{module}.lua').read_text(encoding='utf8')
             self.lua.eval('function(n, s) package.preload["pc2coop." .. n] = function() return assert(load(s, n, "t", _G))() end end')(module, source)
         loader = self.lua.eval('function(s) return assert(load(s, "session", "t", _G))() end')
@@ -224,6 +224,20 @@ if __name__ == '__main__':
 
 
 class TransferTests(SessionTests):
+    def test_workshop_style_reaches_both_peers_and_survives_rejoin(self):
+        label = "Eingang | Grün"
+        style = 'Paint=fe8102,~' + label.encode().hex()
+        self.peers['200'].local_change('sync:up|7||0|Sign|1|2|3|0|0|0|1|1.75|' + style)
+        self.pump()
+        for sid in ('100', '300'):
+            self.assertTrue(any(line.endswith('|1.75|' + style) for line in self.peers[sid].ops()))
+        self.peers['100'].event('member:leave|300')
+        self.pump()
+        self.peers['300'] = Peer('300', 'Sam')
+        self.lobby_enter('300')
+        self.pump(16)
+        self.assertTrue(any(line.endswith('|1.75|' + style) for line in self.peers['300'].ops()))
+
     def test_joiner_loaded_host_park_once(self):
         for sid in ('200', '300'):
             self.assertEqual(list(self.peers[sid].lua.eval('loads').values()), ['/run/pc2coop-join.bin@temperateworld'])

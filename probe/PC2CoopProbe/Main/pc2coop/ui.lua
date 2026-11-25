@@ -90,12 +90,14 @@ end
 
 local closedAt = -1000
 local chatKeys = 0         -- Enter presses (DLL): the UI opens the chat input on a new one
+local editId, editSeq, editFromPark = nil, 0, false
 
 function Ui.SetOpen(value)
     if value == true and not open and choosing() then global.pcall(refreshParks) end
     if open and value ~= true then closedAt = frames end
     if open ~= (value == true) then emit("ui:open|" .. global.tostring(value == true) .. "|" .. frames) end
     open = value == true
+    if not open then editId, editFromPark = nil, false end
     -- Visitor mode leaves the mouse free while the window is open (visitor.lua mouseLook).
     global.pcall(function() global.require("pc2coop.shared").windowOpen = open end)
     if open and session.Available() then session.RefreshFriends() end
@@ -185,13 +187,28 @@ local function contextState()
     local c = session.Context and session.Context()
     if not c then contextCache = nil; return false end
     if contextCache and contextCache.frame == c.frame then return contextCache.state end
-    local state = {x = c.x, z = c.z, ride = false, editors = {}}
+    local state = {x = c.x, z = c.z, ride = false, editors = {}, item = false}
     global.pcall(function()
         local list = global.require("pc2coop.visitor").Rides(global.require("pc2coop.sync").RideKey, false, {c.x, c.z})
         local near = list[1]
         if near and near.dist and near.dist <= 30 then state.ride = {key = near.key, name = near.name} end
     end)
     local view = session.View()
+    -- A board entry right at the mark (P5, 2.4.0): the menu offers to tick, change or delete it.
+    local okShared, shared = global.pcall(global.require, "pc2coop.shared")
+    local hidden = okShared and shared.markHidden or {}
+    local bestD
+    for _, item in global.ipairs(view.board or {}) do
+        if item.x and item.z and not hidden[item.kind] then
+            local dx, dz = item.x - c.x, item.z - c.z
+            local reach = global.math.max(8, item.radius or 0)
+            local d = dx * dx + dz * dz
+            if d <= reach * reach and (not bestD or d < bestD) then
+                bestD = d
+                state.item = {id = item.id, title = item.title, kind = item.kind, done = item.done == true}
+            end
+        end
+    end
     for _, p in global.ipairs(view.players or {}) do
         if p.sid ~= view.me and p.hold and p.fx and p.fz then
             local dx, dz = p.fx - c.x, p.fz - c.z
@@ -228,7 +245,7 @@ local function teamState()
     return {tab = panelTab, board = board, events = events, rules = view.rules or false, since = view.since or false,
         invitation = invite and {by = invite.by, key = invite.key, name = invite.name} or false,
         take = take and {by = take.by, label = take.label, frame = take.frame} or false,
-        context = contextState(), planKind = planKind, planSeq = planSeq,
+        context = contextState(), planKind = planKind, planSeq = planSeq, planEdit = editId or false, planEditSeq = editSeq,
         competition = session.Competition and session.Competition() or false,
         checkpoints = checkpoints, vote = view.vote or false}
 end
@@ -424,6 +441,20 @@ local actions = {
             local Visitor = global.require("pc2coop.visitor")
             if not Visitor.Active() then Visitor.Start() end
             Visitor.Ride(found.ride.key, global.require("pc2coop.sync").GidToEntity)
+        elseif arg == "pin" then
+            -- "Merken" (P5): the mark stays, as a task at this spot - on the board and in the park.
+            session.BoardAdd("task", c.x, c.y, c.z, 0, found.ride and found.ride.name or "Markierung", "", "")
+        elseif global.string.match(arg or "", "^item_") then
+            local action, id = global.string.match(arg, "^item_(%a+)|(b%d+)$")
+            local item = found.item
+            if not action or not item or item.id ~= id then return end
+            if action == "done" then session.BoardSet(id, "done", item.done and "0" or "1")
+            elseif action == "del" then session.BoardRemove(id)
+            elseif action == "edit" then
+                editId, editSeq, panelTab = id, editSeq + 1, "plan"
+                editFromPark = not open
+                Ui.SetOpen(true)
+            end
         else
             local sid = global.string.match(arg or "", "^take|(.+)$")
             if sid then session.AskTakeover(sid) end
@@ -438,6 +469,23 @@ local actions = {
         if id then session.BoardSet(id, "assignee", who) end
     end,
     board_del = function(arg) if global.string.match(arg or "", "^b%d+$") then session.BoardRemove(arg) end end,
+    -- Only publish fields this player edited, so simultaneous changes to the other field survive.
+    board_edit = function(arg)
+        local id, title, text, dirty = global.string.match(arg or "", "^(b%d+)|([^|]*)|([^|]*)|([01][01])$")
+        if not id then
+            id, title, text = global.string.match(arg or "", "^(b%d+)|([^|]*)|([^|]*)$")
+            dirty = "11"
+        end
+        if not id then return end
+        if global.string.sub(dirty, 1, 1) == "1" and global.string.match(title, "%S") then session.BoardSet(id, "title", title) end
+        if global.string.sub(dirty, 2) == "1" then session.BoardSet(id, "text", text) end
+        if editId == id and editFromPark then Ui.SetOpen(false) end
+        editId, editFromPark = nil, false
+    end,
+    board_edit_end = function(id)
+        if editId == id and editFromPark then Ui.SetOpen(false) end
+        editId, editFromPark = nil, false
+    end,
     -- Fly to a place of the board or an event: "<x>|<z>".
     ["goto"] = function(arg)
         local x, z = global.string.match(arg or "", "^(%-?[%d%.]+)|(%-?[%d%.]+)$")
