@@ -124,10 +124,10 @@ class JoinSecurityTests(unittest.TestCase):
 
     def test_only_park_notifications_are_marked_for_translation(self):
         self.peers['200'].lua.execute('session.SendChat("[Notification_RideBroken]")')
-        self.host().lua.eval('function(t) session._ParkNote(t) end')('[Notification_RideNoPower:Name=|Teacups 1|]')
+        self.host().lua.eval('function(t) session._ParkNote(t) end')('[Notification_RideBroken:Name=|Teacups 1|]')
         self.pump(4)
         toasts = {t['text']: t['loc'] for t in self.peers['300'].lua.eval('session.Toasts()').values()}
-        self.assertTrue(toasts['[Notification_RideNoPower:Name=|Teacups 1|]'])
+        self.assertTrue(toasts['[Notification_RideBroken:Name=|Teacups 1|]'])
         chat = [text for text in toasts if text.startswith('Alex: ')]
         self.assertEqual(len(chat), 1)
         self.assertFalse(toasts[chat[0]])

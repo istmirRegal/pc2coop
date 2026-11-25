@@ -149,6 +149,16 @@ class CoopPlayTests(unittest.TestCase):
         self.peers['100'].lua.eval('function(t) session._ParkNote(t) end')(note)   # the same again: not repeated
         self.pump(4)
         self.assertEqual(self.toasts('200').count(note), 1)
+        # Not every two seconds (owner's session 2026-11-25): build-state warnings each game
+        # shows itself stay home, and another ride of the same kind waits 30 seconds.
+        host = self.peers['100'].lua.eval('function(t) session._ParkNote(t) end')
+        host('[Notification_ShopInaccessible:Name=|Preistheke 1|]')
+        host('[Notification_RideNoPower:Name=|Teacups 2|]')
+        host('[Notification_RideBroken:Name=|Carousel 1|]')
+        self.pump(4)
+        toasts = self.toasts('200')
+        self.assertFalse([t for t in toasts if 'ShopInaccessible' in t or 'NoPower' in t], toasts)
+        self.assertNotIn('[Notification_RideBroken:Name=|Carousel 1|]', toasts)
 
     def test_refusals_are_explained_to_the_player(self):
         peer = self.peers['300']

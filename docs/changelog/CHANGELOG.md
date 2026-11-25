@@ -7,9 +7,14 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 
 ## 2.4.0 – 2026-11-25 (privater Testbuild)
 
+- **Kein Neuladen in Schleife mehr:** Bäume außerhalb der Parkgrenze werden nicht mehr abgeglichen.
+  Das Spiel verschiebt manche davon selbst, und ein Freund war dadurch immer wieder „nicht mehr
+  synchron“ und lud den Park neu.
+- **Weniger Meldungen:** Hinweise wie „Laden nicht erreichbar“ oder „kein Strom“ zeigt jedes Spiel
+  selbst; vom Host kommen nur noch die übrigen Meldungen, höchstens eine derselben Art alle 30 Sekunden.
+- Ein Kabel, dessen Enden ein Mitspieler nicht hat, fehlt nur bei ihm – ohne Neuladen.
 - Verbindungen zwischen Versorgungskomponenten werden beim Setzen und Trennen erfasst. Die anderen Spieler lösen die beiden Endpunkte in ihrem eigenen Park auf.
 - Bei Workshop-Szenerie reisen die verfügbaren Farbkanäle, Schildtexte und die gelesene Einzelteilgröße mit den Bauteilen. Ein fehlendes Workshop-Abo erfordert dafür keinen zusätzlichen Download. Benötigte Spielinhalte müssen vorhanden sein.
-- Beim Austausch einer Rutschenplattform prüft die Mod zuerst, ob sie den neuen Bauplan lesen kann und ob sie den benötigten DLC besitzt. In beiden Fehlerfällen bleibt die alte Plattform stehen.
 - Bei einer gehaltenen Auswahl mit fehlendem Vorschaumodell bleiben die verfügbaren Geister den richtigen Objekten zugeordnet.
 
 - **Markierungen und Brett verbunden:** Markierst du (Mittelklick) einen Eintrag des Bretts, kannst du

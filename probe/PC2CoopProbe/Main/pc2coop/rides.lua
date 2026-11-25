@@ -393,27 +393,29 @@ function Rides.Apply(old, new, file, tools)
     local oldRide, oldState
     if old ~= "-" then oldRide, oldState = findUnit(old) end
     if file == "-" and not oldRide then emit("rides:gone|" .. old); return end
+    if oldRide and oldState and oldState.slides and file ~= "-" then
+        -- A flume platform only makes room for the new one once its removal is committed
+        -- (one change list: bObstructed, checked in game). Two steps for platforms. This
+        -- order is the one tested in game (1.10.0); should the new one then fail, the
+        -- friend's park is fetched again (desync).
+        local first = w.editors:CreateUndoOperationsHierarchy()
+        removeUnit(first, oldRide, oldState)
+        tools.commit(first:GetFullUndoChangeList())
+        oldRide = nil
+    end
     if file ~= "-" then
         local ok, failure = manager():LoadBlueprintFromFile("/run/" .. file)
         global.assert(ok, "ride-load:" .. global.tostring(failure))
     end
     local h = w.editors:CreateUndoOperationsHierarchy()
     if file ~= "-" then tools.waitFor(function() return h:IsLoadedBlueprintReadyForEditing() end, "ride-ready") end
-    local separateRemoval = oldRide and oldState and oldState.slides and file ~= "-"
-    if oldRide and not separateRemoval then removeUnit(h, oldRide, oldState) end
+    if oldRide then removeUnit(h, oldRide, oldState) end
     if file ~= "-" then
         local composite = h:CreateCompositeObject({})
         h:AddBlueprintToCompositeObject(composite)
         -- Never built from a DLC this game does not own (dlc.lua); nothing of this change
         -- list is committed then, so its old version stays too.
         Dlc.AssertOwned({composite})
-    end
-    -- PC2 requires two commits for flume platforms occupying the same space. Decode
-    -- and check the replacement first, while a failed transfer can still be retried.
-    if separateRemoval then
-        local first = w.editors:CreateUndoOperationsHierarchy()
-        removeUnit(first, oldRide, oldState)
-        tools.commit(first:GetFullUndoChangeList())
     end
     local before = {}
     for _, s in global.ipairs(stations()) do

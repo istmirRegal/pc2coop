@@ -162,6 +162,8 @@ pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<se
 | `crew:hired`, `crew:id`, `crew:moved`, `crew:fired`, `crew:unknown`, `crew:dlc-missing`, `crew:hire-failed`, `crew:hire-timeout`, `crew:bad-line` | Personal-Zeilen anwenden (FEAT-083) |
 | `hold`, `hold-denied`, `hold-lost` | Halten (FEAT-062, FEAT-080); `hold-denied` mit Name und gid, `hold-lost` mit wer und gid (FEAT-082) |
 | `applied`, `apply-error`, `read-error`, `run-split`, `preview-resumed`, `commit-refused` | Anwenden fremder Änderungen |
+| `fenced` | Änderung an einem Objekt außerhalb der Parkgrenze ausgelassen (FEAT-084) |
+| `utility-skip` | Kabel ausgelassen: ein Ende fehlt in diesem Spiel (FEAT-065) |
 | `desync` | nicht übernehmbar (FEAT-076) |
 | `rejected` | beim Host abgelehnt, mit gid, Grund und wer (FEAT-075, FEAT-082) |
 | `undo-blocked` | Rückgängig gesperrt (FEAT-074) |

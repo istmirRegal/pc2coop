@@ -14,7 +14,7 @@ Host-Logik in `probe/PC2CoopProbe/Main/pc2coop/session.lua`.
 
 Ab 2.4.0 liest die Mod Farben und Schildtext am platzierten Teil. Sie überträgt bis zu 16 Flexicolour-Kanäle als RGB und bis zu 768 UTF-8-Bytes Schildtext. Der Gast verwendet sein lokales Bauteil. Eigene Bilddateien, Schriften und fehlende DLC-Ressourcen werden dabei nicht mitgeliefert. Die Größe stammt aus dem Einzelteil oder seinem Editierobjekt. Große Auswahlen werden über mehrere Frames gelesen.
 
-Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Versorger werden über die gemeinsame Objektkennung oder bei neu gesetzten Masten über Typ und Position gefunden. Mehrdeutige Treffer führen zum Fehler und zum üblichen Neuabgleich.
+Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Versorger werden über die gemeinsame Objektkennung oder bei neu gesetzten Masten über Typ und Position gefunden. Findet ein Spiel ein Ende nicht oder mehrdeutig, versucht es das einmal nach 60 Frames erneut und lässt dann nur dieses Kabel aus (`utility-skip`), ohne Neuabgleich.
 - **Status:** Implemented · **Seit:** 1.4.1 · **Hängt ab von:** FEAT-061
 - **Funktion:** Deko, Szenerie, Gebäudeteile, Shops: platzieren, klonen, verschieben, drehen,
   Größe ändern, löschen – auch während jemand selbst etwas hält.
@@ -197,7 +197,10 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
 ### FEAT-079 – Zahlen und Meldungen des Host-Parks
 - **Status:** Implemented · **Seit:** 1.6.0
 - **Funktion:** Besucher und Geld des Host-Parks im Fenster; Meldungen des Host-Parks
-  (defekt, kein Strom, …) bei allen.
+  (defekt, Unfall, …) bei allen. Seit 2.4.0 nicht mehr die Bau-Hinweise, die jedes Spiel für
+  seinen Park selbst zeigt (kein Weg, kein Strom, nicht getestet, nicht erreichbar, …), und
+  höchstens eine Meldung derselben Art alle 30 Sekunden (`Session._NOTES`). In der Runde des
+  Eigners (2026-11-25) kamen sonst 653 Meldungen in 17 Minuten, 528 davon „Laden nicht erreichbar“.
 - **Technik:** `World.Numbers` (im Roster), `World.HookNotifications` → `Session._ParkNote`
   → `note|x|y|z|text` (Ort für FEAT-140).
 
@@ -258,3 +261,22 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   eingestellte Leute heißen bei jedem Spieler anders (zufälliger Name des Spiels). Nicht
   übertragen: Gehalt, Schulung, Dienstplan, Zonen-Zuweisung danach. Geprüft: Einstellen,
   Verschieben, Entlassen per Skript in der Testkopie; nicht mit zwei PCs.
+
+### FEAT-084 – Nichts außerhalb der Parkgrenze abgleichen
+- **Status:** Implemented · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-060
+- **Funktion:** Die Bäume rund um den Park (außerhalb der Parkgrenze) werden weder gemeldet noch
+  übernommen. Kommt trotzdem eine Änderung an so einem Objekt an, bleibt es, wie es ist, ohne
+  Fehler und ohne Neuabgleich.
+- **Technik:** `sync.lua`: `fenced(part)` fragt `park:CanEditEntityAgainstParkBoundary(entity)`
+  (wie der Auswahl-Editor des Spiels), `outsideAt(op)` für neue Objekte
+  `park:IsPositionWithinParkBoundary(pos)` (wie der Platzier-Modus). Baseline: Kennung `P<teil>`
+  ja, beobachtet (`known`) nein. `report()` meldet nichts davon, auch kein Verschwinden;
+  `applyUpsert(s)`/`applyDelete(s)` lassen es aus (`sync:fenced|<gid>`).
+- **Besonderheiten:** Fund aus der Runde des Eigners mit einem Freund (2026-11-25, 2.3.1): Jedes
+  Mal, wenn der Host den Park für einen Beitretenden speicherte, verschoben sich ein, zwei Bäume
+  außerhalb der Grenze. Gemeldet, konnte sie kein PC übernehmen (`bOutOfBounds`), der Freund war
+  „nicht mehr synchron“, lud den Park neu – und es ging von vorn los. Testkopie (neuer
+  Sandbox-Park): 976 Objekte, 106 außerhalb nicht bearbeitbar (alles Bäume), 7 knapp außerhalb
+  noch bearbeitbar (zählen weiter). Im Spiel geprüft: Baseline 870, eine Änderung an einem Baum
+  außerhalb und ein neues Objekt außerhalb → `sync:fenced`, kein Fehler; ein neues Objekt
+  innerhalb wird weiter gebaut.

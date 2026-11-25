@@ -310,6 +310,35 @@ class SyncTests(unittest.TestCase):
         for bad in ('F1_2_3', 'S1_2_3', '../x', 'a b', '', 'x' * 65):
             self.assertFalse(self.lua.eval('function(g) return sync.PingGid(g) end')(bad), bad)
 
+    def test_trees_outside_the_park_boundary_are_never_synced(self):
+        # FEAT-084 (owner's session 2026-11-25): the game moved trees outside the boundary by
+        # itself; reported, no PC could apply them and the friend fell out of sync again and again.
+        self.lua.execute('''
+            local V, Q = require("Vector3"), require("Quaternion").Identity
+            game.parts[900] = {resource = "nat_tree_elm", p = V:new(600, 0, 600), q = Q, entity = 9000}
+            game.parts[901] = {resource = "nat_tree_elm", p = V:new(20, 0, 20), q = Q, entity = 9001}
+            local park = api.world.GetWorldAPIs().park
+            function park:CanEditEntityAgainstParkBoundary(e) return e ~= 9000 end
+            function park:IsPositionWithinParkBoundary(p) return p:GetX() < 500 end
+            sync.Receive("X"); sync.Receive("S|Tester")
+            game.parts[900].p = V:new(600, 1, 600)    -- the game itself moves both trees
+            game.parts[901].p = V:new(20, 1, 20)
+        ''')
+        self.tick(400)
+        ups = self.records('sync:up|')
+        self.assertEqual([u.split('|')[2] for u in ups], ['P901'], ups)    # inside: still watched
+        # From others: a change to the tree outside, a new object out there, its delete - all
+        # left as they are here, without an error (that was the desync).
+        self.lua.execute('sync.Receive("U|1|P900|Alice|1|nat_tree_elm|601|0|600|0|0|0|1|1")')
+        self.lua.execute('sync.Receive("U|2|g5|Alice|1|Fern|700|0|700|0|0|0|1|1")')
+        self.lua.execute('sync.Receive("D|3|P900|Alice|2")')
+        self.tick(60)
+        self.assertEqual(self.records('sync:fenced|'), ['sync:fenced|P900', 'sync:fenced|g5'])
+        self.assertEqual(self.records('sync:desync') + self.records('sync:apply-error'), [])
+        self.assertEqual(self.lua.eval('game.parts[900].p:GetX()'), 600)
+        self.assertEqual(self.lua.eval('(function() local n=0; for _ in pairs(game.parts) do n=n+1 end; return n end)()'), 2)
+        self.assertTrue(self.records('sync:applied|3'), self.lua.eval('records').values())
+
     def test_local_create_is_reported_once(self):
         self.local_build()
         ups = self.records('sync:up|')
@@ -830,6 +859,28 @@ class VolumeTests(unittest.TestCase):
         self.assertEqual([list(v.values()) for v in self.lua.eval('cableCalls').values()],
                          [[250, 199, True], [250, 199, False]])
         self.assertEqual(len(self.records('sync:cmd|')), 1)
+
+    def test_a_cable_without_its_ends_here_is_left_out_without_a_desync(self):
+        self.lua.execute('''
+            cableCalls = {}
+            local w, V, q = api.world.GetWorldAPIs(), require("Vector3"), require("Quaternion").Identity
+            w.infrastructure = {EntityIsUtilityComponent = function(_, id) return id > 0 end,
+                IsUtilityType = function(_, id, kind) return kind == 2 end}
+            game.parts[100] = {entity=13, resource="PowerPost", p=V:new(1,2,3), q=q}
+            game.parts[101] = {entity=14, resource="Generator", p=V:new(6,2,3), q=q}
+            local h = w.editors:CreateUndoOperationsHierarchy()
+            h:ModifyUtilityConnection(13,14,true)
+            local _, p = api.undo.PreviewChangeList(h:GetFullUndoChangeList())
+            api.undo.CommitPreview(p)
+        ''')
+        self.tick()
+        batch = self.batch()
+        self.lua.execute('game.parts[100] = nil; cableCalls = {}')   # that post is not in this game
+        self.replay(batch)
+        self.tick(90)                                                # the retry, then left out
+        self.assertEqual(len(self.records('sync:utility-skip|1|')), 1, self.lua.eval('records').values())
+        self.assertEqual(self.records('sync:desync'), [])
+        self.assertEqual(len(self.lua.eval('cableCalls')), 0)
 
     def test_workshop_appearance_round_trip_without_the_blueprint(self):
         self.lua.execute('''

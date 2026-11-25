@@ -92,6 +92,28 @@ local function readPart(part)
         qx = q:GetX(), qy = q:GetY(), qz = q:GetZ(), qw = q:GetW()}
 end
 
+-- Parts outside the park boundary (the trees around a park, FEAT-084): nobody may edit them,
+-- and the game moves a few of them by itself - each time the host saved the park for a joiner
+-- (owner's session, 2026-11-25). Reported, they came back as changes no PC could apply
+-- (bOutOfBounds) and the friend fell out of sync again and again. They are never synced.
+local outside = {}   -- part -> true: last seen outside the boundary (for a part that is gone)
+local function fenced(part)
+    local ok, can = global.pcall(function()
+        local w = apis()
+        return w.park:CanEditEntityAgainstParkBoundary(w.placement:PlacementIDToEntityID(part))
+    end)
+    outside[part] = (ok and can == false) or nil
+    return outside[part] == true
+end
+
+-- A new object whose place is outside this park's boundary (no editor can place one there).
+local function outsideAt(op)
+    local ok, inside = global.pcall(function()
+        return apis().park:IsPositionWithinParkBoundary(global.require("Vector3"):new(op.x, op.y, op.z))
+    end)
+    return ok and inside == false
+end
+
 -- Include appearance so an edit of only a sign, paint or scale is still a change.
 local function fingerprint(s, part)
     if not s then return "gone" end
@@ -102,6 +124,11 @@ end
 local function report(part)
     local ok, state = global.pcall(readPart, part)
     if not ok then emit("sync:read-error|" .. global.tostring(part) .. "|" .. global.tostring(state)); return end
+    if (state and fenced(part)) or (not state and outside[part]) then
+        known[part] = nil
+        if not state then outside[part] = nil end
+        return
+    end
     local gid = localToGlobal[part] or ""
     local print = fingerprint(state, part)
     if known[part] == print then return end
@@ -198,7 +225,8 @@ local function baseline()
         if not known[part] then
             local ok, state = global.pcall(readPart, part)
             if ok and state then
-                known[part] = fingerprint(state, part)
+                -- The id still, so every PC numbers the park alike; outside the boundary no watching.
+                if not fenced(part) then known[part] = fingerprint(state, part) end
                 local gid = "P" .. global.tostring(part)
                 localToGlobal[part], globalToLocal[gid] = gid, part
                 count = count + 1
@@ -766,10 +794,13 @@ end
 
 local function applyUpsert(op)
     local w, api = apis(), global.api
-    local hierarchy = w.editors:CreateUndoOperationsHierarchy()
     local part = globalToLocal[op.gid]
+    local exists = part and w.placement:PlacementPartExists(part)
+    -- Outside the boundary here (FEAT-084): left as it is, no error, no new sync.
+    if (exists and fenced(part)) or (not exists and outsideAt(op)) then emit("sync:fenced|" .. op.gid); return end
+    local hierarchy = w.editors:CreateUndoOperationsHierarchy()
     local edit
-    if part and w.placement:PlacementPartExists(part) then
+    if exists then
         local token = api.entity.CreateRequestCompletionToken()
         local object = hierarchy:EditExistingPart(part, nil, token)
         waitFor(function() return api.entity.HaveRequestsCompleted(token) end, "edit")
@@ -817,14 +848,19 @@ local function applyUpserts(run)
             local op = {gid = f[3], resource = resource(f[6]), x = number(f[7]), y = number(f[8]), z = number(f[9]),
                 qx = number(f[10]), qy = number(f[11]), qz = number(f[12]), qw = number(f[13]), scale = number(f[14] or 1), appearance = f[15]}
             local part = globalToLocal[op.gid]
-            local token = api.entity.CreateRequestCompletionToken()
-            local object
-            if part and w.placement:PlacementPartExists(part) then
-                object = hierarchy:EditExistingPart(part, nil, token)
+            local exists = part and w.placement:PlacementPartExists(part)
+            if (exists and fenced(part)) or (not exists and outsideAt(op)) then
+                emit("sync:fenced|" .. op.gid)   -- outside the boundary here (FEAT-084)
             else
-                object, part = hierarchy:CreateNewPart(op.resource, token), nil
+                local token = api.entity.CreateRequestCompletionToken()
+                local object
+                if exists then
+                    object = hierarchy:EditExistingPart(part, nil, token)
+                else
+                    object, part = hierarchy:CreateNewPart(op.resource, token), nil
+                end
+                items[#items+1] = {op = op, part = part, object = object, token = token}
             end
-            items[#items+1] = {op = op, part = part, object = object, token = token}
         end
     end
     for _, item in global.ipairs(items) do
@@ -836,6 +872,7 @@ local function applyUpserts(run)
         global.assert(global.type(ids) == "table" and #ids >= 1, "no-part")
         item.part = item.part or ids[1]
     end
+    if #items == 0 then return end
     commit(w, hierarchy)
     for _, item in global.ipairs(items) do
         globalToLocal[item.op.gid], localToGlobal[item.part] = item.part, item.op.gid
@@ -854,7 +891,7 @@ local function applyDeletes(run)
     for _, f in global.ipairs(run) do
         revision[f[3]] = nil
         local part = globalToLocal[f[3]]
-        if part and not parts[part] and w.placement:PlacementPartExists(part) then
+        if part and not parts[part] and w.placement:PlacementPartExists(part) and not fenced(part) then
             selection:Add(part)
             count = count + 1
         end
@@ -876,7 +913,7 @@ end
 local function applyDelete(op)
     local w = apis()
     local part = globalToLocal[op.gid]
-    if part and w.placement:PlacementPartExists(part) then
+    if part and w.placement:PlacementPartExists(part) and not fenced(part) then
         local hierarchy = w.editors:CreateUndoOperationsHierarchy()
         local selection = w.scenery:CreateBuildingPartSet()
         selection:Add(part)
@@ -1152,6 +1189,14 @@ function Sync.Tick()
             if head and not head.retried then
                 -- Often transient (placement still settling, a validation race): retry once.
                 head.retried, head.after = true, frames + 60
+                task, applying, grouped = nil, false, false
+                return
+            end
+            -- A cable this game cannot find both ends of (GitHub #3): left out like a missing
+            -- DLC - the parks then differ by one cable instead of a reload for the friend.
+            if global.string.find(global.tostring(failure), "utility", 1, true) then
+                emit("sync:utility-skip|" .. global.tostring(seq) .. "|" .. global.tostring(failure))
+                if inbound[1] then lastSeq = inbound[1].seq; global.table.remove(inbound, 1) end
                 task, applying, grouped = nil, false, false
                 return
             end

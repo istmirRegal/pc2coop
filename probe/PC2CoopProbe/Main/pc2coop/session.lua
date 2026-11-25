@@ -2733,12 +2733,24 @@ function Session._LocalTime(paused, index)
     if role == "host" then hostChange(me, split(wire, "|")) elseif hostId then send(hostId, wire) end
 end
 
+-- Build-state warnings (no path, no power, untested, ...): every game shows them for its own
+-- park anyway. Passed on, they came every two seconds (owner's session, 2026-11-25: 528
+-- "shop not reachable" in 17 minutes). Other kinds: one every 30 seconds per kind.
+-- (A table on Session: this file is at Lua's limit of 200 locals.)
+Session._NOTES = {quiet = {"Inaccessible", "NoPower", "Untested", "NoPath", "NoEntrance", "NoExit",
+    "Incomplete", "Unsafe", "Temperature", "NoPrizes"}, kindFrames = 1800}
+
 -- Host: a notification of the host's park (ride broken down, ...) goes to everyone.
 function Session._ParkNote(text, entity)
     if role ~= "host" or global.type(text) ~= "string" then return end
+    local kind = "#" .. (global.string.match(text, "^%[([%w_]+)") or text)
+    for _, word in global.ipairs(Session._NOTES.quiet) do
+        if global.string.find(kind, word, 1, true) then return end
+    end
     if lastNote[text] and frames - lastNote[text] < 600 then return end
+    if lastNote[kind] and frames - lastNote[kind] < Session._NOTES.kindFrames then return end
     emit("session:park-note|" .. global.string.sub(text, 1, 160))
-    lastNote[text] = frames
+    lastNote[text], lastNote[kind] = frames, frames
     text = global.string.gsub(global.string.sub(text, 1, 300), "[\n\r]", " ")
     -- Where it happened (the ride, the stuck guests): a marker in the park for everyone.
     local x, y, z = "", "", ""

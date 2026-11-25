@@ -108,6 +108,7 @@ der Bereich nicht, die nächste freie Nummer ab 230.
 | FEAT-081 | Fahrgeschäfte verschieben | Implemented-Untested | 1.12.0 |
 | FEAT-082 | Ablehnung am Objekt | Implemented | unveröffentlicht |
 | FEAT-083 | Personal und Maskottchen | Implemented-Untested | 2.4.0 |
+| FEAT-084 | Nichts außerhalb der Parkgrenze abgleichen | Implemented | 2.4.0 |
 
 ## Mitspieler sehen — [features/presence.md](../features/presence.md)
 

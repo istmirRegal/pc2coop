@@ -3,12 +3,34 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-11-25 – 2.4.0: Durchsicht nach Codex, Funde aus der Runde des Eigners
+
+- Codex (b15613d, 603e624) hat ohne Spieltest weitergebaut: Kabel-Replay (#3), Aussehen von
+  Workshop-Teilen (#4, `appearance.lua`), Geister-Slots, Rutschenplattform-Reihenfolge,
+  Freundestest-ZIP. Sein unfertiger Stand (Dienstpläne `shift.lua`, Crew-Zeilen `I`/`J`, Version
+  2.4.1, nirgends angeschlossen) liegt in `git stash` („Codex WIP 2.4.1“), nicht im Paket.
+- Geprüft in der Testkopie (2.4.0 von Codex): lädt, `sync:ready` ohne Fehler; `Appearance.Read`
+  über alle 976 Teile ohne Fehler; `GetPartScaleData` liefert bei 970 Teilen `nScale`, bei 6
+  nichts – der Weg über `EditExistingPart` ohne Commit (`startScaleRead`) lief also nie.
+- Rutschenplattform: zurück zur im Spiel geprüften Reihenfolge aus 1.10.0 (alte Plattform
+  entfernen und committen, dann neuen Bauplan laden). Codex' Umstellung (neuen Bauplan setzen,
+  während die alte noch steht) war ungetestet; ein Test hält die Reihenfolge fest.
+- Runde des Eigners (2.3.1, Host und ein Freund, 17 Minuten): der Freund war viermal „nicht mehr
+  synchron“. Ursache: Bäume außerhalb der Parkgrenze änderten sich beim Speichern für den
+  Beitretenden → `sync:up` → beim anderen `bOutOfBounds` → Neuabgleich → wieder Speichern.
+  Behoben mit FEAT-084 (im Spiel geprüft). Außerdem 653 weitergereichte Parkmeldungen → gefiltert
+  (FEAT-079). Ein Fehler `bObstructed` nach dem Achterbahnbau des Freundes nahm der Host zurück
+  (`_HostRefused`), ohne Neuladen.
+- Kabel (#3): ein fehlendes Ende führt nach einem zweiten Versuch zu `utility-skip` statt Desync.
+- `session.lua` steht an der Lua-Grenze von 200 lokalen Namen im Hauptteil: Neues als Feld an
+  `Session` (`Session._NOTES`).
+
 ## 2026-11-25 – 2.4.0 (in Arbeit): Koop komplett, Paket P1 Weg 2
 
 - Privater Testbuild 2.4.0. Die Empfängertests für GitHub #3 verbinden und trennen unterschiedlich nummerierte Endpunkte. Die Tests für #4 verwenden einen lokalen Grundbaustein, übertragen RGB und einen mehrsprachigen Schildtext mit Trennzeichen und prüfen einen erneuten Beitritt. Eine Gruppe mit 96 individuell skalierten Teilen wird in Etappen gelesen.
 - Windows-Paketprüfung am 25.11.: 512 automatisierte Tests bestanden, Dokumentationsprüfung ohne Befund, beide Gameface-Dateien syntaktisch geprüft. Das Setup aus der entpackten Freunde-ZIP installierte seine benachbarten Dateien ohne Download in die Testkopie. Alle drei installierten Payload-Dateien stimmten per SHA-256 mit dem Paketmanifest überein.
 - Der Start des abschließenden Builds in der isolierten Testsitzung erreichte innerhalb von 100 Sekunden das Mod-Frontend nicht. Beim interaktiven Start öffnete Steam die reguläre Installation. Damit fehlen für diesen Build eine bestätigte Spielrunde und eine Abnahme mit drei echten Konten.
-- Beim Austausch einer Rutschenplattform bleiben Plattform und Rutschen bei nicht lesbarem Bauplan und bei fehlendem DLC erhalten. Wenn der eigentliche Bau nach dem separat erforderlichen Abriss scheitert, kann weiterhin ein Neuabgleich erforderlich sein.
+- (Codex) Rutschenplattform zuerst prüfen, dann abreißen – zurückgenommen, siehe Eintrag darüber.
 - Dreier-Simulation mit je 600 Aktionen und drei Netzprofilen, Seed 991. Alle drei erreichten nach der Erholung dieselbe geprüfte Sitzungsansicht. Im stärksten Störprofil gab es 44 simulierte Ausfälle und 277 verlorene Nachrichten. Geprüft wird die Sitzungsebene. GPU, Steam-Verbindungen und Spielphysik sind darin nicht enthalten.
 - P5 Pings (FEAT-136): Menü an der Markierung kennt den Brett-Eintrag dort (`item`), „Merken“,
   Ändern von Titel und Notiz (`board_edit`), Haken für alle Arten. Lua-Seite mit Unit-Test, Oberfläche
