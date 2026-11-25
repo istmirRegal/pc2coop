@@ -125,6 +125,13 @@ Host-Logik in `probe/PC2CoopProbe/Main/pc2coop/session.lua`.
 - **Besonderheiten:** Gleichzeitige Änderungen: Reihenfolge beim Host gilt. Kredite
   gleichzeitig können leicht auseinanderlaufen (bekannte Grenze). In der Testkopie
   bestätigt: Eintrittspreis, Parkname, Kredit, Öffnen/Schließen.
+- **Seit 2.4.0:** Was ein Laden verkauft und eigene Warennamen (`SetShopItemSold`,
+  `SetShopItemCustomName`), fairer Preis (`SetShopIsFairPrice`), Licht und andere Bauteile an/aus
+  (`infrastructure.SetComponentOnState`), Nachtmodus von Lichtern (`park.SetNightLightState`),
+  Maskottchen-Bühnen an Bahnen (`trackedrides.SetEntertainer…`), Gehalt, Gehaltsstufe und Schulung von
+  Personal (`staff.…`, Personal als `eC<ref>`, crew.lua), Name eines Fahrgeschäfts
+  (`ridestation.SetStationName`; das Stations-Token geht als `q<gid>`, der Empfänger holt sein eigenes).
+  Nicht übertragen: Dienstpläne, Zonen-Zuweisung von Personal, Musik und Lautsprecher.
 - **Seit 2.3.1:** Testbetrieb (`attractions.TestAttraction`): das Fahrgeschäft-Fenster des Spiels
   (`RideUIUtils.ChangeRideStatus`) ruft für „testing“ nur diese Funktion, für „open“/„closed“
   `OpenAttraction`/`CloseAttraction` (in der Testkopie mitgeschrieben). Wie Öffnen ein Setter:

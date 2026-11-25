@@ -71,6 +71,8 @@ local function isMember(entity)
     return ok and member == true
 end
 
+function Crew.IsMember(entity) return isMember(entity) end
+
 local function rawName(entity)
     if not isMember(entity) then return nil end
     local ok, name = global.pcall(function() return apis().staff:GetStaffRawName(entity) end)

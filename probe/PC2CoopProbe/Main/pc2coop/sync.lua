@@ -476,12 +476,18 @@ function Sync.EntityToGid(entity)
     if okS and isStation then return placeKey("S", entity) end
     local okR, isRide = global.pcall(function() return w.rides:IsRide(entity) end)
     if okR and isRide then return placeKey("F", entity) end
+    -- Staff and mascots (crew.lua): the host's id or the raw name.
+    if Crew.IsMember(entity) then
+        local ref = Crew.Ref(entity)
+        if ref ~= "n:" and Crew.CleanRef(ref) then return "C" .. ref end
+    end
     return nil
 end
 
 function Sync.GidToEntity(gid)
     local first = global.string.sub(gid, 1, 1)
     if first == "F" or first == "S" then return findByPlace(gid) end
+    if first == "C" then return Crew.Find(global.string.sub(gid, 2)) end
     local part = globalToLocal[gid] or (first == "P" and global.tonumber(global.string.sub(gid, 2)))
     if not part or not apis().placement:PlacementPartExists(part) then return nil end
     return apis().placement:PlacementIDToEntityID(part)

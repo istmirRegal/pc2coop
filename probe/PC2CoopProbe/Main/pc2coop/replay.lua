@@ -135,18 +135,32 @@ OBJECT_METHODS.volumes.SetPlatformGateJoinRaycastToGround = {}
 -- Park management: immediate effect, no preview. Value = argument positions that are
 -- entity ids, translated through the stable part id to the shared object id.
 local IMMEDIATE_METHODS = {
-    facilities = {SetOpen = {1}, SetShopItemPrice = {1}, SetShopInventorySync = {1}, SetShopItemExtraUsed = {1}},
+    facilities = {SetOpen = {1}, SetShopItemPrice = {1}, SetShopInventorySync = {1}, SetShopItemExtraUsed = {1},
+        -- 2.4.0: what a shop sells, the items' own names, "fair price" (shop window).
+        SetShopItemSold = {1}, SetShopItemCustomName = {1}, SetShopIsFairPrice = {1}},
+    -- 2.4.0: lights and other powered scenery on/off, a light's night mode (info windows).
+    infrastructure = {SetComponentOnState = {1}},
+    -- Mascot stages on rides and parades (the ride's entertainer window).
+    trackedrides = {SetEntertainerSpawnerActive = {1}, SetEntertainerVariantOnSpawner = {1},
+        SetEntertainerTypeOnSpawner = {1}, SetAllEntertainerSpawnersOnRideActive = {1}},
+    -- Staff (crew.lua names them for everyone): pay and training. Not SetStaffMemberParkZone -
+    -- the game's own hire calls it before anyone else has the member.
+    staff = {SetStaffMemberMonthlySalary = {1}, SetStaffMemberSalaryTier = {1}, TrainToNextLevel = {1}},
     pools = {SetPoolName = {1}, SetPoolOpen = {1}},
     -- The ride window's status (RideUIUtils.ChangeRideStatus; TestAttraction seen in the test copy).
     attractions = {OpenAttraction = {1}, CloseAttraction = {1}, TestAttraction = {1}},
     ridestation = {SetTicketPrice = {1}, SetSelectedTicketType = {1}, SetTicketCustomMinPrice = {1},
         SetTicketCustomMaxPrice = {1}, SetTicketCustomMinQueue = {1}, SetTicketCustomMaxQueue = {1}},
-    park = {SetParkName = {}, SetParkEntranceAdultTicketPrice = {}, SetParkEntrancePriceState = {},
+    park = {SetNightLightState = {1}, SetParkName = {}, SetParkEntranceAdultTicketPrice = {}, SetParkEntrancePriceState = {},
         SetFastPassTicketPrice = {}, SetFastPassTicketPriceState = {}, SetPoolPassPrice = {},
         SetPoolPassPriceState = {}, SetLightingStartProp = {}, SetLightingEndProp = {}},
     techtree = {PurchaseNode = {}},
     money = {TakeLoan = {}, PayLoan = {}, SetLoanStage = {}},
 }
+
+-- Immediate calls that take a ride station's edit token: sent as the station ("q<gid>"), the
+-- other game asks for its own token (2.4.0: renaming a ride).
+local IMMEDIATE_STATION_TOKEN = {ridestation = {SetStationName = 1}}
 
 local function fmt(n) return global.string.format("%.9g", n) end
 
@@ -271,9 +285,14 @@ local function decodeScalar(text, ctx)
         global.assert(#body % 2 == 0 and #body <= 256 and global.string.match(body, "^%x*$"), "bad text")
         return (global.string.gsub(body, "%x%x", function(h) return global.string.char(global.tonumber(h, 16)) end))
     end
-    if tag == "e" then
+    if tag == "e" or tag == "q" then
         local entity = gidToEntity(body)
         global.assert(entity, "unknown object " .. body)
+        if tag == "q" then
+            local token = raw["ridestation.GetRideStationEditToken"](global.api.world.GetWorldAPIs().ridestation, entity)
+            global.assert(token ~= nil, "no station token")
+            return token
+        end
         return entity
     end
     local numbers = {}
@@ -343,6 +362,12 @@ local function encodeCall(name, args, ctx, entities)
             local gid = entityToGid(args[i])
             global.assert(gid, "object not shared")
             parts[i] = "e" .. gid
+        elseif ctx.stationTokenAt == i then
+            local m = made[args[i]]
+            global.assert(m and m.name == "ridestation.GetRideStationEditToken", "token not from a station")
+            local gid = entityToGid(m.args[1])
+            global.assert(gid, "object not shared")
+            parts[i] = "q" .. gid
         else
             parts[i] = encode(args[i], ctx, i)
         end
@@ -377,7 +402,7 @@ end
 
 local function onCall(name, s, self, args, results)
     if s.kind == "immediate" then
-        send("!" .. encodeCall(name, args, {}, s.entities))
+        send("!" .. encodeCall(name, args, {stationTokenAt = s.stationToken}, s.entities))
         return
     end
     if s.unsupported then
@@ -522,6 +547,9 @@ function Replay.Install()
             for _, i in global.ipairs(entities) do set[i] = true end
             try(key, method, {kind = "immediate", entities = set})
         end
+    end
+    for key, methods in global.pairs(IMMEDIATE_STATION_TOKEN) do
+        for method, at in global.pairs(methods) do try(key, method, {kind = "immediate", entities = {}, stationToken = at}) end
     end
     -- The path tool finds the volume under the cursor with volumes:Raycast; keep the ray.
     global.pcall(function()

@@ -174,6 +174,7 @@ pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<se
 | Emote-Art (`emote`, `em`) | `wave`, `cheer`, `laugh`, `up`, `down`, `sick`; beim Kaufen zusätzlich `eat`, `drink` |
 | Brett-Art (`board`, `bd`) | `task`, `area`, `proposal`, `comment`, `meet` |
 | Abstimmungs-Art (`vote`) | `restore` (Sicherungspunkt zurückholen) |
+| Argumente in `cmd`/`K` (Auszug) | `e<gid>` geteiltes Objekt (Teil, `S…`/`F…` Fahrgeschäft, `C<ref>` Personal seit 2.4.0), `q<gid>` Stations-Token dieses Objekts (seit 2.4.0) |
 | Ablehnungsgrund (`R`) | `veraltet`, `geloescht`, `fremd`, `gesperrt`, `unbekannt` |
 | Beitritts-Modus (`hello`) | `lobby`, `needpark`, `loaded`, `live` |
 

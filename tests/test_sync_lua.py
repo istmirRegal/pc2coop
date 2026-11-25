@@ -208,9 +208,19 @@ local facilities = {}
 function facilities:SetOpen(entity, open) mgmt[#mgmt+1] = "open " .. tostring(entity) .. " " .. tostring(open) end
 local attractions = {}
 function attractions:TestAttraction(entity) mgmt[#mgmt+1] = "test " .. tostring(entity) end
+function facilities:SetShopItemSold(entity, i, sold) mgmt[#mgmt+1] = "sold " .. tostring(entity) .. " " .. i .. " " .. tostring(sold) end
+function facilities:SetShopItemCustomName(entity, i, name) mgmt[#mgmt+1] = "item " .. tostring(entity) .. " " .. i .. " " .. name end
+local ridestation = {}
+function ridestation:GetRideStationEditToken(entity) return {station = entity} end
+function ridestation:SetStationName(token, name) mgmt[#mgmt+1] = "station " .. tostring(token.station) .. " " .. name end
+local staffAPI = {}
+function staffAPI:GetIsStaffMember(entity) return entity == 777 end
+function staffAPI:GetStaffRawName(entity) return "Marshall Farsi" end
+function staffAPI:GetAllStaffEntities() return {777} end
+function staffAPI:SetStaffMemberMonthlySalary(entity, pay) mgmt[#mgmt+1] = "pay " .. tostring(entity) .. " " .. pay end
 local apis = {editors = {CreateUndoOperationsHierarchy = function() return newHierarchy() end}, gameterrain = gameterrain,
     volumes = volumes, flatrides = flatrides,
-    park = park, facilities = facilities, attractions = attractions,
+    park = park, facilities = facilities, attractions = attractions, ridestation = ridestation, staff = staffAPI,
     placement = placement, scenery = scenery, CameraModeManager = camera}
 -- The editor: the game hands out the current tool as a Lua object.
 editor = {mode = nil, ui = "Select", edit = "Select", left = 0}
@@ -429,6 +439,29 @@ class SyncTests(unittest.TestCase):
         self.lua.execute('sync.Receive("K|3|!attractions.TestAttraction(eg9)")')
         self.tick(20)
         self.assertEqual(list(self.lua.eval('mgmt').values())[-1], f'test {entity}')
+
+    def test_more_settings_of_the_info_windows_go_to_everyone(self):
+        # 2.4.0 P3: what a shop sells and its item names, a ride's name, a staff member's pay.
+        self.local_build()
+        part = self.records('sync:up|')[0].split('|')[1]
+        entity = self.lua.eval(f'api.world.GetWorldAPIs().placement:PlacementIDToEntityID({part})')
+        self.lua.execute(f'sync.Receive("M|1|g9|{part}|1")')
+        self.tick(5)
+        w = 'api.world.GetWorldAPIs()'
+        self.lua.execute(f'{w}.facilities:SetShopItemSold({entity}, 2, false)')
+        self.lua.execute(f'{w}.facilities:SetShopItemCustomName({entity}, 1, "Pommes")')
+        self.lua.execute(f'local t = {w}.ridestation:GetRideStationEditToken({entity}); {w}.ridestation:SetStationName(t, "Wilde Maus")')
+        self.lua.execute(f'{w}.staff:SetStaffMemberMonthlySalary(777, 500)')
+        calls = [r[len('sync:cmd|'):] for r in self.records('sync:cmd|')]
+        self.assertEqual(calls, ['!facilities.SetShopItemSold(eg9,n2,b0)', '!facilities.SetShopItemCustomName(eg9,n1,sPommes)',
+                                 '!ridestation.SetStationName(qg9,x57696c6465204d617573)',
+                                 '!staff.SetStaffMemberMonthlySalary(eCn:Marshall Farsi,n500)'])
+        self.lua.execute('mgmt = {}')
+        self.lua.eval('function(b) sync.Receive("K|2|" .. b) end')(';'.join(calls))
+        self.tick(20)
+        self.assertEqual(list(self.lua.eval('mgmt').values()),
+                         [f'sold {entity} 2 false', f'item {entity} 1 Pommes', f'station {entity} Wilde Maus', 'pay 777 500'])
+        self.assertEqual(len(self.records('sync:cmd|')), 4, 'replayed calls are not sent again')
 
 
     def test_path_segment_records_object_and_end_point_and_replays(self):

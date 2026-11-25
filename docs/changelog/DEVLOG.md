@@ -5,6 +5,11 @@ Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
 ## 2026-11-25 – 2.4.0 (in Arbeit): Koop komplett, Paket P1 Weg 2
 
+- P3 Einstellungen (FEAT-071): Setter der Info-Fenster gegen `IMMEDIATE_METHODS` abgeglichen (aus den
+  entschlüsselten Event-Handlern); neu: Laden-Waren, Warennamen, fairer Preis, `SetComponentOnState`,
+  `SetNightLightState`, Entertainer-Spawner, Gehalt/Stufe/Schulung (Personal als `eC<ref>` über
+  `Sync.EntityToGid`), `SetStationName` mit `q<gid>` (Token aus `made`). Nur Unit-Test; offen:
+  Dienstpläne, Zonen, Musik (`SetMusicOnSpeaker` hat ein unbekanntes drittes Argument).
 - P2 Personal und Maskottchen (FEAT-083, `crew.lua`): Haken an `StaffPlacementMode._CommitStaffMember`
   und `StaffUtils.Fire` → `sync:staff` → Host (`Session._HostStaff`, Kennung `w…`, `E`/`W`/`V`/`F`).
   Bereit-Signal gefunden: `GetIsStaffMember` ist im Frame nach dem Token noch falsch, ab dem

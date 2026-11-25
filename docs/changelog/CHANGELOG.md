@@ -5,6 +5,9 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 
 ## Unveröffentlicht
 
+- **Mehr Einstellungen für alle:** Was ein Laden verkauft, eigene Warennamen und „fairer Preis“,
+  Lichter an/aus und ihr Nachtmodus, Maskottchen-Bühnen an Bahnen, Gehalt und Schulung von
+  Personal und der Name eines Fahrgeschäfts gelten jetzt bei allen.
 - **Personal und Maskottchen für alle:** Wer Hausmeister, Mechaniker, Verkäufer, Rettungs-
   schwimmer, Fahrgeschäft-Personal, Sicherheitsleute oder ein Maskottchen einstellt, verschiebt
   oder entlässt, tut das jetzt für alle. Ein Maskottchen aus einem DLC, das jemandem fehlt, bleibt
