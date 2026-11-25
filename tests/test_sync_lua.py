@@ -458,6 +458,42 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(list(self.lua.eval('paths').values()), ['Path/Path_01/2/0.5 10,20 -> 40,22 merge=true'])
         self.assertEqual(len(self.records('sync:cmd|')), 1)
 
+    PATH = ('r1=volumes.CreateMoveObjectForVolumeSpline(@h,t10:0:{z}:0:0:0:1,b0,b0,b1,b0);'
+            'volumes.SetSplinePathData(@r1,sPath,sPath_01,sPathEdge_NoRails,n2,n1,n2,n5,b1,{{1=n0.5}},{{}});'
+            '@preview;@r1.SetPosition(v30:0:{z})')
+
+    def receive(self, lines):
+        self.lua.eval('function(t) sync.Receive(t) end')('\n'.join(lines))
+
+    def test_several_paths_in_one_run_each_get_their_own_preview(self):
+        # 2.4.0 (test copy, three paths of a friend): the second preview marker of the run failed,
+        # and the whole run was dropped - none of the paths arrived.
+        self.lua.execute('paths = {}')
+        self.receive([f'K|{i}|' + self.PATH.format(z=20 + i) for i in (1, 2, 3)])
+        self.tick(80)
+        self.assertEqual(list(self.lua.eval('paths').values()),
+                         [f'Path/Path_01/2/0.5 10,{20 + i} -> 30,{20 + i} merge=true' for i in (1, 2, 3)])
+        self.assertEqual(self.records('sync:apply-error|'), [])
+        self.assertTrue(self.records('sync:applied|3'))
+
+    def test_a_bad_batch_takes_only_itself_out_of_the_run(self):
+        stroke = 'gameterrain.AddPushPullToChangeList(@op,v1.5:2:3,n8,n0.25,n0.5)'
+        self.receive([f'K|1|{stroke}', 'K|2|gameterrain.NoSuchCall(n1)', f'K|3|{stroke}'])
+        self.tick(400)
+        self.assertEqual(list(self.lua.eval('terrainCalls').values()), ['pushpull 1.5 2 3 8 0.25 0.5'] * 2)
+        self.assertEqual(len(self.records('sync:run-split|')), 1)
+        self.assertEqual([r.split('|')[1] for r in self.records('sync:desync|')], ['2'])
+        self.assertTrue(self.records('sync:applied|3'))
+
+    def test_paths_committed_before_a_failure_are_not_built_twice(self):
+        self.lua.execute('paths = {}')
+        bad = self.PATH.format(z=22).replace('@preview;', '@preview;volumes.NoSuchCall(n1);')
+        self.receive(['K|1|' + self.PATH.format(z=21), 'K|2|' + bad, 'K|3|' + self.PATH.format(z=23)])
+        self.tick(400)
+        self.assertEqual(list(self.lua.eval('paths').values()),
+                         ['Path/Path_01/2/0.5 10,21 -> 30,21 merge=true', 'Path/Path_01/2/0.5 10,23 -> 30,23 merge=true'])
+        self.assertEqual([r.split('|')[1] for r in self.records('sync:desync|')], ['2'])
+
 
 if __name__ == '__main__':
     unittest.main()

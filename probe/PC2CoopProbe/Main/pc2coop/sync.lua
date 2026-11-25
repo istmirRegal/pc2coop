@@ -45,6 +45,7 @@ local MAX_RUN = 64        -- scenery changes applied together (a blueprint has 1
 -- each one re-previewed the restaurant the host held, the game stuttered and fell over in
 -- GetCommitFailReasons (owner, 2026-11-25).
 local MAPPING = {M = true, A = true, R = true}
+local runProgress = nil   -- {done}: replay batches of the running K run already committed
 local MAX_MAPPING = 200   -- per frame (A lines come by the thousand when a friend joins)
 local heldParts = {}      -- local part -> true: what the local player holds in the editor right now
 local lastHold, lastHoldFrame = "", 0
@@ -948,6 +949,17 @@ function Sync.Tick()
             local head = inbound[1]
             local seq = head and head.seq or 0
             local unowned = global.string.match(global.tostring(failure), "dlc%-missing:(%d+)")
+            -- Replay batches of the run committed before the failure count as applied: never twice.
+            local done = (grouped and head and head.fields[1] == "K" and runProgress and runProgress.done) or 0
+            for _ = 1, global.math.min(done, groupSize - 1) do
+                lastSeq = inbound[1].seq
+                global.table.remove(inbound, 1)
+            end
+            if done > 0 then
+                groupSize = groupSize - global.math.min(done, groupSize - 1)
+                head = inbound[1]
+                seq = head and head.seq or 0
+            end
             if unowned and grouped and groupSize > 1 then
                 -- A ride this game does not own is in the run: one by one, so only it is left out.
                 for i = 1, groupSize do if inbound[i] then inbound[i].single = true end end
@@ -961,8 +973,9 @@ function Sync.Tick()
                 task, applying, grouped = nil, false, false
                 return
             end
-            if grouped and head and head.fields[1] ~= "K" and groupSize > 1 then
+            if grouped and head and groupSize > 1 then
                 -- One part of the run was refused: apply them one by one, so only that part fails.
+                -- (Replay runs too since 2.4.0: one bad batch used to take the whole run along.)
                 emit("sync:run-split|" .. global.tostring(seq) .. "|" .. groupSize .. "|" .. global.tostring(failure))
                 for i = 1, groupSize do if inbound[i] then inbound[i].single = true end end
                 task, applying, grouped = nil, false, false
@@ -1009,13 +1022,15 @@ function Sync.Tick()
                 batches[#batches + 1] = inbound[#batches + 1].fields[3]
             end
             groupSize, grouped = #batches, true
+            local progress = {done = 0}
+            runProgress = progress
             task = global.coroutine.create(function()
                 local paused = pauseLocalPreview()
                 local w = apis()
                 local ok, failure = global.pcall(Replay.Apply, batches,
                     function(changeList) commitList(w, changeList) end,
                     beginList,
-                    function(preview) finishList(w, preview, 10) end)
+                    function(preview) finishList(w, preview, 10) end, progress)
                 resumeLocalPreview(paused)
                 if not ok then global.error(failure, 0) end
             end)

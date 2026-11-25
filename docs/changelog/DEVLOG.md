@@ -3,6 +3,30 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-11-25 – 2.4.0 (in Arbeit): Koop komplett, Paket P1 Weg 2
+
+- Auftrag des Eigners (Plan in `docs/project/ROADMAP.md`, Abschnitt 2.4.0). Grundlage: Bericht mit zwei
+  echten PCs (Issue #2): Weg 2 (Editor-Aufrufe: Wege, Gelände, Pools, ebene Fahrgeschäfte) kam nicht an.
+- Prüfaufbau in der Testkopie (QA-Skripte, nicht im Repo): die Testkopie ist Host, nimmt jede
+  `sync:cmd`-Zeile mit (wie der Host sie als `K` weiterreicht), macht die Commits rückgängig und spielt
+  die Batches über `sync.Receive("K|…")` wie ein Gast ein; Weltprobe vorher/rückgängig/nachgespielt.
+- **Fund:** Drei Wege (`path-test`) → `sync:apply-error … replay.lua:747: unexpected preview marker`,
+  dann `desync`: aufeinanderfolgende K-Batches teilen sich einen Commit, jeder Wege-Batch bringt aber
+  seine eigene Live-Vorschau (`@preview`); die zweite scheiterte, und weil K-Läufe bei Fehlern nicht
+  aufgeteilt wurden, ging der ganze Lauf verloren – kein Weg kam an.
+- Neu: `Replay.Apply` schließt vor einem Batch mit eigener Vorschau den bisherigen Commit ab
+  (`flush`) und meldet über `progress.done`, wie viele K-Zeilen schon committet sind. `Sync.Tick` teilt
+  jetzt auch K-Läufe bei einem Fehler auf und überspringt dabei die schon committeten (nie doppelt).
+- Testkopie danach: drei Wege rückgängig → nachgespielt: alle drei wieder da (Strahlprobe),
+  Gelände (`terrain-stroke`: Höhe 0,44/0,30 genau wieder), ebenes Fahrgeschäft (`flatride-test`:
+  Stationen 0 → 1). Nicht geprüft: Steam-Transport zwischen zwei PCs, Ein-/Ausgänge (ohne echte Maus
+  nicht bestätigbar), Pinsel/Stempel/Pools.
+- Personal (P2, Forschung): Einstellen = `staffAPI:GenerateRandomStaff(<prefab>, 0, token)`, sofort
+  `SetStaffMemberSuspended(true)`, nach dem Token Position, `SetStaffMemberSuspended(false, pool)`,
+  `SetStaffMemberParkZone`; Entlassen `FireStaffMember`; Prefabs „Janitor“, „Mechanic“, „Vendor“,
+  „Lifeguard“, „RideAttendant“, „Security“ und Maskottchen („ChiefBeef“ …, manche mit DLC).
+  `SetStaffUIName` direkt nach dem Erzeugen stürzte die Testkopie ab (`game+0x1151EFD`) – nicht benutzen.
+
 ## 2026-11-25 – 2.3.1: Namen im Problembericht, Absturz beim Beenden behoben (GitHub-Issue #2)
 
 - Issue #2, zweiter Kommentar: Im Bericht des Hosts stand der Name des Mitspielers 79-mal

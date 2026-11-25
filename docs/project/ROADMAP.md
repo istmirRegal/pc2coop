@@ -3,6 +3,21 @@
 Richtung: `docs/KONZEPT.md` (Konzept des Eigners). Diese Datei sammelt, was offen ist.
 Erledigtes wandert in CHANGELOG/DEVLOG; die Funktion bekommt ihren Status in der Registry.
 
+## 2.4.0 – Koop komplett (Auftrag des Eigners, 2026-11-25, bis Samstag 28.11.)
+
+Ziel: Mit drei Spielern lassen sich 99 % des Spiels gemeinsam spielen, ohne Ruckeln und ohne
+falsche Optik. Grundlage: Bericht mit zwei echten PCs (GitHub-Issue #2, 2.3.0). Reihenfolge:
+
+| Paket | Inhalt | Stand |
+|---|---|---|
+| P1 Weg 2 Ende zu Ende | Wege, Gelände, Pools, Seen, ebene Fahrgeschäfte, Ein-/Ausgänge: Batch beim Host aufzeichnen, in der Testkopie als Gast über `ops` empfangen, Ergebnis vergleichen; Fehler beheben | offen |
+| P2 Personal und Maskottchen | Einstellen (`StaffPlacementMode._CommitStaffMember`), Entlassen, Verschieben, Zone; Maskottchen = Entertainer | offen |
+| P3 Einstellungen und Status | alle Setter der Info-Fenster (Fahrgeschäfte, Läden, Personal, Park) gegen `IMMEDIATE_METHODS` prüfen | offen |
+| P4 Stabilität | riskante Aufrufe absichern, lange Aufgaben vermeiden, Fehler sichtbar und mit Ausweg (Neu-Abgleich) | offen |
+| P5 Pings | abhaken, löschen, ändern; mit dem Brett (Planen) verknüpft | offen |
+| P6 Mitspieler sehen | Chips, Namen, Figuren, Geister gehaltener Objekte ohne zu nerven | offen |
+| P7 Oberfläche | Umbrüche, Überdeckung, Layout, Symmetrie in allen Reitern (Bilder in der Testkopie) | offen |
+
 ## Als Nächstes
 
 | Punkt | Notiz |

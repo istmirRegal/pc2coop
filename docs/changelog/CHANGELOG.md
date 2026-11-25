@@ -5,6 +5,10 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 
 ## Unveröffentlicht
 
+- **Wege kommen an:** Baute ein Mitspieler mehrere Wege kurz hintereinander, kam beim anderen
+  keiner davon an. Jetzt wird jeder Weg einzeln gebaut, und ein fehlerhafter Weg nimmt die
+  anderen nicht mehr mit.
+
 ## 2.3.1 – 2026-11-22
 
 Besuchen und Markierungen nach dem Test des Eigners.

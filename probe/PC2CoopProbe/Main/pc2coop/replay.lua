@@ -711,7 +711,9 @@ end
 
 -- Replays one or more batches. commit(changeList) previews and commits a change list;
 -- begin(changeList) only starts the preview and finish(preview) waits and commits it.
-function Replay.Apply(batches, commit, begin, finish)
+-- progress.done (optional) = how many of the batches are committed already, also when a later
+-- one fails: the caller must not apply those again.
+function Replay.Apply(batches, commit, begin, finish, progress)
     local apis = global.api.world.GetWorldAPIs()
     local hierarchy, operation, livePreview, volumeBlock, usedVolumes
     local function getHierarchy()
@@ -722,13 +724,28 @@ function Replay.Apply(batches, commit, begin, finish)
         operation = operation or getHierarchy():GetTerrainEditOperation()
         return operation
     end
-    local whole = {}
-    for _, batch in global.ipairs(batches) do
+    local whole, ends = {}, {}   -- ends[k]: the line of batches that completed whole[k]
+    for index, batch in global.ipairs(batches) do
         local done = assemble(batch)
-        if done then whole[#whole+1] = done end
+        if done then whole[#whole+1] = done; ends[#whole] = index end
     end
     local built = {}   -- composites made here (rides): checked for DLC before any commit
-    for _, batch in global.ipairs(whole) do
+    local function flush(upTo)
+        if volumeBlock then hierarchy:EndVolumeModificationsBlock() end
+        -- A ride from a DLC this game does not own is never committed (dlc.lua).
+        Dlc.AssertOwned(built)
+        -- Paths: the editor lets terrain follow the path only at commit (TryCommitPreview).
+        if usedVolumes then hierarchy:SetPerformTerrainModificationsModifyVolumes(true) end
+        if livePreview then finish(livePreview)
+        elseif hierarchy then commit(hierarchy:GetFullUndoChangeList()) end
+        hierarchy, operation, livePreview, volumeBlock, usedVolumes, built = nil, nil, nil, false, false, {}
+        if progress then progress.done = upTo end
+    end
+    for k, batch in global.ipairs(whole) do
+        -- A batch with a live preview of its own (a path, a ride gate) cannot share the change
+        -- list of the batches before it: those are committed first. Three paths in one run used
+        -- to fail on the second preview marker, and the whole run was dropped (test copy 2.4.0).
+        if hierarchy and global.string.find(batch, "@preview", 1, true) then flush(ends[k - 1]) end
         local ctx = {refs = {}, hierarchy = getHierarchy, operation = getOperation}
         for text in global.string.gmatch(batch, "[^;]+") do
             local objectRef, objectMethod, objectArgs = global.string.match(text, "^@r(%d+)%.([%w_]+)%((.*)%)$")
@@ -793,13 +810,7 @@ function Replay.Apply(batches, commit, begin, finish)
             end
         end
     end
-    if volumeBlock then hierarchy:EndVolumeModificationsBlock() end
-    -- A ride from a DLC this game does not own is never committed (dlc.lua).
-    Dlc.AssertOwned(built)
-    -- Paths: the editor lets terrain follow the path only at commit (TryCommitPreview).
-    if usedVolumes then hierarchy:SetPerformTerrainModificationsModifyVolumes(true) end
-    if livePreview then finish(livePreview)
-    elseif hierarchy then commit(hierarchy:GetFullUndoChangeList()) end
+    flush(#batches)
 end
 
 function Replay.Stop() record, byToken = newRecord(), {} end
