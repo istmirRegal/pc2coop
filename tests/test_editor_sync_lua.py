@@ -106,6 +106,28 @@ class EditorSyncTests(unittest.TestCase):
         self.assertEqual(self.lua.eval('#previewLists[#previewLists].hierarchy.ops'), 1)   # the player's list again
         self.assertEqual(self.lua.eval('editor.left'), 0)
 
+    def test_acknowledgements_leave_the_players_preview_alone(self):
+        # Owner, 2026-11-25: a 532-part blueprint brought 532 M lines; each cancelled and
+        # re-previewed the restaurant he held, the game stuttered and crashed. Acknowledgements,
+        # aliases and refusals change no part: all applied in one frame, the preview untouched.
+        part = self.shared_rock()
+        self.preview_held(part)
+        lists = self.lua.eval('#previewLists')
+        lines = '\\n'.join([f'M|{i}|g{i}|{900 + i}|1' for i in range(2, 252)] + ['R|252|g7|veraltet|Vici'])
+        self.lua.execute(f'sync.Receive("{lines}")')
+        self.tick(1)
+        self.assertEqual(self.records('sync:applied|')[-1], 'sync:applied|201|200', '200 in the first frame')
+        self.tick(1)
+        self.assertEqual(self.records('sync:applied|')[-1], 'sync:applied|252|51', 'the rest in the next')
+        self.assertEqual(self.records('sync:preview-resumed'), [])
+        self.assertEqual(self.lua.eval('#previewLists'), lists, 'the preview was not made anew')
+        self.assertEqual(self.lua.eval('sync.LocalPart("g251")'), 1151)
+        self.assertEqual(self.records('sync:rejected|'), ['sync:rejected|g7|veraltet|Vici'])
+        # A change of the world after them still waits for its task, in order.
+        self.lua.execute('sync.Receive("U|253|g9|Vici|1|Fern|30|0.5|30|0|0|0|1|1")')
+        self.tick(40)
+        self.assertEqual(self.records('sync:preview-resumed'), ['sync:preview-resumed'])
+
     def test_only_ones_own_newest_step_can_be_undone(self):
         self.lua.execute('sync.Receive("U|1|g1|Vici|1|Fern|30|0.5|30|0|0|0|1|1")')
         self.tick(20)

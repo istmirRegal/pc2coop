@@ -44,6 +44,18 @@ Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
   - `tools/game_input.ps1` sendet nichts mehr, wenn das Spiel nicht im Vordergrund ist: Windows holt
     es nicht immer nach vorne, ein Klick landete so in einem anderen Fenster. Der erste Klick nach
     dem Holen wird vom Spiel oft nicht angenommen.
+- Absturz beim Platzieren eines Restaurants (Eigner, 2.3.1-Testpaket, Host allein): Zugriff auf 0
+  in `game+0x5699F4` = `api.undo.GetCommitFailReasons` (Code neben dem Namen registriert), aus Lua
+  über unsere Hülle in `sync.lua`. Davor im Log 364 `sync:applied` mit 149 `preview-resumed`, ohne
+  dass er baute: Ein Bauplan mit 532 Teilen (`session:actions|platziert|532`) brachte 532 `M`-Zeilen
+  (Host bestätigt sich die eigene Änderung, `authorityUp`); jede lief als Aufgabe, die die gehaltene
+  Vorschau abbrach und neu anlegte – das Restaurant 149-mal, beim Absturz standen noch ~165 aus.
+  Neu: `M`, `A`, `R` ändern kein Teil der Welt und werden in `Sync.Tick` sofort angewendet, bis 200
+  pro Frame, ohne Aufgabe (`applyMappings`, Log `sync:applied|<seq>|<anzahl>`). Testkopie, Host
+  allein mit gehaltener Vorschau, 30 `M`-Zeilen: vorher 30 `preview-resumed` in 150 Frames, jetzt
+  keins, eine Logzeile. Der genaue Weg zum Nullzeiger ist nicht belegt (vermutlich ein Token einer
+  gerade abgebrochenen Vorschau); er kommt ohne die Schleife nicht mehr zustande. Auf dem PC des
+  Eigners noch nicht geprüft.
 - Testkopie, Stand 85ace36 geprüft: Fahrgeschäft mit Token-Abfrage für ein anderes dazwischen →
   Aufzeichnung mit `CreateFlatRideEditToken` und `AddFlatRide`, `replay-last` baut die Kopie
   (Stationen 2 → 3). Ride-Fenster (`RideUIUtils.ChangeRideStatus`): testing/open/closed senden

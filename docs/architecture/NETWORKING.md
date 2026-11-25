@@ -92,6 +92,13 @@ Der Host schickt Änderungen als `ops\n<Zeile>\n<Zeile>…`. Beim Empfänger num
 
 Steuerzeilen ohne Nummer: `S|<name>` (Synchronisation starten), `X` (stoppen), `C|…` (Kamera setzen).
 
+`M`, `A` und `R` ändern kein Teil der Welt: Seit 2.3.1 wendet `Sync.Tick` sie sofort an, bis zu 200
+pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<seq>|<anzahl>`). Nur
+`U`, `D`, `Y`, `K` laufen als Aufgabe, die eine gehaltene Vorschau kurz abbricht und neu anlegt
+(`preview-resumed`). Vorher tat das jede Zeile: Ein Bauplan mit 532 Teilen brachte dem Host 532
+`M`-Zeilen, das gehaltene Restaurant wurde 532-mal neu angelegt (Ruckeln, Absturz in
+`GetCommitFailReasons`, DEVLOG 2026-11-25).
+
 ## DLL-Befehle (Lua → DLL)
 
 | Befehl | Zweck | Funktion |

@@ -39,6 +39,13 @@ local reconcileCursor
 local groupSize = 1
 local grouped = false     -- the running task applies inbound[1..groupSize] in one commit
 local MAX_RUN = 64        -- scenery changes applied together (a blueprint has 100+ parts)
+-- Lines that change no part of the world: our own change accepted (M), a part that already is
+-- that object (A), a refusal (R). Applied at once and together, never in a task: a task cancels
+-- the player's preview and previews it again. A blueprint of 532 parts brought 532 M lines;
+-- each one re-previewed the restaurant the host held, the game stuttered and fell over in
+-- GetCommitFailReasons (owner, 2026-11-25).
+local MAPPING = {M = true, A = true, R = true}
+local MAX_MAPPING = 200   -- per frame (A lines come by the thousand when a friend joins)
 local heldParts = {}      -- local part -> true: what the local player holds in the editor right now
 local lastHold, lastHoldFrame = "", 0
 local activityText = nil  -- what the editor tool says the player is doing ("baut Wege")
@@ -730,7 +737,7 @@ end
 
 -- U|seq|gid|owner|rev|resource|x|y|z|qx|qy|qz|qw|scale   D|seq|gid|owner|rev
 -- M|seq|gid|part|rev (our own change accepted)             R|seq|gid|reason|who (rejected)
-local function runOp(f)
+local function runOp(f, quiet)
     local kind, seq = f[1], global.tonumber(f[2])
     if kind == "U" then
         revision[f[3]] = global.tonumber(f[5])
@@ -766,7 +773,19 @@ local function runOp(f)
         emit("sync:rejected|" .. global.tostring(f[3]) .. "|" .. global.tostring(f[4]) .. "|" .. global.tostring(f[5] or ""))
     end
     lastSeq = seq
-    emit("sync:applied|" .. global.tostring(seq))
+    if not quiet then emit("sync:applied|" .. global.tostring(seq)) end
+end
+
+-- The mapping lines at the head of the queue, in order; one log line for all of them.
+local function applyMappings()
+    local count, last = 0, nil
+    while inbound[1] and MAPPING[inbound[1].fields[1]] and count < MAX_MAPPING do
+        local head = global.table.remove(inbound, 1)
+        local ok, failure = global.pcall(runOp, head.fields, true)
+        if not ok then emit("sync:apply-error|" .. global.tostring(head.seq) .. "|" .. global.tostring(failure)) end
+        lastSeq, last, count = head.seq, head.seq, count + 1
+    end
+    if last then emit("sync:applied|" .. global.tostring(last) .. (count > 1 and ("|" .. count) or "")) end
 end
 
 function Sync.Receive(message)
@@ -978,7 +997,10 @@ function Sync.Tick()
         and (not inbound[1].after or frames >= inbound[1].after) then
         local fields = inbound[1].fields
         applying = true
-        if fields[1] == "K" then
+        if MAPPING[fields[1]] then
+            applyMappings()
+            applying = false
+        elseif fields[1] == "K" then
             -- Consecutive replay batches (e.g. a terrain brush stroke) share one commit.
             -- Marked single (a ride this game does not own was in a run): one at a time.
             local batches = {fields[3]}
