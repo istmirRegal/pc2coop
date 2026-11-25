@@ -86,18 +86,49 @@ std::string read_log(const std::wstring& path, ULONGLONG& skipped) {
     return out;
 }
 
+// The whole log (at most 8 MB; one game start writes at most 4 MB), for the names it announces.
+std::string read_whole_log(const std::wstring& path) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return "";
+    LARGE_INTEGER size{};
+    std::string out;
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 0) {
+        ULONGLONG total = static_cast<ULONGLONG>(size.QuadPart), limit = 8ULL * 1024 * 1024;
+        out = read_part(file, 0, total < limit ? total : limit);
+    }
+    CloseHandle(file);
+    return out;
+}
+
 bool digit(char c) { return c >= '0' && c <= '9'; }
 
 class Anonymiser {
 public:
     // pairs: "<steam id>=<name>" from Lua, this player first (P0).
     explicit Anonymiser(const std::vector<std::pair<std::string, std::string>>& pairs) {
-        for (const auto& pair : pairs) {
-            std::string label = label_for(pair.first, 'P');
-            if (pair.second.size() >= 3) names_.emplace_back(pair.second, label);
+        for (const auto& pair : pairs) add(pair.first, pair.second);
+        sort();
+    }
+
+    // Players a log names itself: "session:player|<steam id>|<name>" (since 2.3.1), a lobby
+    // member's "session:member|..." (older logs too) and this player's "session:net-ready|...".
+    // Lua only knows who is in the session now; a co-player who had left, or one from an
+    // earlier game start, stayed in the report (GitHub issue 2: content-refused and feed lines).
+    void learn(const std::string& text) {
+        for (const char* marker : {"session:player|", "session:member|", "session:net-ready|"}) {
+            size_t length = std::strlen(marker);
+            for (size_t at = text.find(marker); at != std::string::npos; at = text.find(marker, at + length)) {
+                size_t id = at + length;
+                if (id + 18 > text.size() || text[id + 17] != '|' || text.compare(id, 7, "7656119") != 0) continue;
+                bool digits = true;
+                for (size_t i = id; i < id + 17; ++i) digits = digits && digit(text[i]);
+                if (!digits) continue;
+                size_t start = id + 18, end = text.find_first_of("|\r\n", start);
+                add(text.substr(id, 17), text.substr(start, (end == std::string::npos ? text.size() : end) - start));
+            }
         }
-        // Longer names first, so "Vici2" is not half replaced by "Vici".
-        std::sort(names_.begin(), names_.end(), [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+        sort();
     }
 
     std::string apply(const std::string& text) {
@@ -126,6 +157,18 @@ public:
     }
 
 private:
+    void add(const std::string& sid, const std::string& name) {
+        std::string label = label_for(sid, 'P');
+        if (name.size() < 3 || names_.size() >= 256) return;
+        for (const auto& known : names_) if (known.first == name) return;
+        names_.emplace_back(name, label);
+    }
+
+    // Longer names first, so "Vici2" is not half replaced by "Vici".
+    void sort() {
+        std::stable_sort(names_.begin(), names_.end(), [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+    }
+
     std::string label_for(const std::string& id, char kind) {
         auto found = labels_.find(id);
         if (found != labels_.end()) return found->second;
@@ -307,6 +350,9 @@ std::string pc2_write_report(const std::string& args) {
         name = base + L"-" + std::to_wstring(n) + L".txt";
 
     Anonymiser anonymiser(pairs);
+    // First every name the logs announce, from the whole files: the middle of a long log is
+    // left out below, and the line naming a player may stand there.
+    for (const auto& log : logs) anonymiser.learn(read_whole_log(dir + L"\\" + log.name));
     std::string body, notable;
     int notable_count = 0;
     for (size_t i = 0; i < logs.size(); ++i) {

@@ -8,6 +8,8 @@
 
 void pc2_diagnostic_event(const char*) noexcept {}
 int pc2_push_string(void*, const char*, size_t) noexcept { return 0; }
+bool pc2_developer_mode() noexcept { return false; }
+std::string pc2_write_report(const std::string&) { return "report:error|logs"; }
 
 namespace fake {
 constexpr size_t kCapacity = 600 * 1024;   // bytes Steam accepts before saying 25

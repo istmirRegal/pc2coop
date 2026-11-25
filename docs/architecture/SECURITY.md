@@ -35,7 +35,7 @@ anvertraust“).
 | Fall | Verhalten |
 |---|---|
 | Lua-Fehler | Jeder Spiel-API-Aufruf in `pcall`; Tick in `frontend.lua`/Manager und jedes DLL-Ereignis über `Guard.Call`: Fehler mit Datei, Zeile und Aufrufweg ins Log, sparsam (1., 10., 100. Mal …), das Spiel läuft weiter (FEAT-222). `viz.lua` schaltet sich bei einem Fehler ab und räumt seine Entitäten weg. |
-| Absturz des Spiels | Die DLL schreibt die ersten schweren Ausnahmen mit Ort (Spiel/DLL + Versatz) ins Log, bevor der Absturz-Dialog des Spiels kommt; der Problembericht nimmt auch die Logs der zwei Spielstarts davor mit. |
+| Absturz des Spiels | Die DLL schreibt die ersten schweren Ausnahmen mit Ort (Spiel/DLL + Versatz), seit 2.3.1 mit Zugriffsadresse und Aufrufweg (nur Modulnamen und Versätze), ins Log, bevor der Absturz-Dialog des Spiels kommt; der Problembericht nimmt auch die Logs der zwei Spielstarts davor mit. |
 | JavaScript-Fehler | `render`/`poll` mit try/catch; die Ebene zeichnet dann nichts, die Oberfläche des Spiels bleibt. |
 | DLL | Ausnahmen in Befehlen und Poll abgefangen (`net:error|command-exception`); verweigerte Sends warten in der Ausgangsschlange; nimmt ein Spieler 60 s nichts an: `net:peer-stalled`. |
 | Spieler stürzt ab / geht | Der Host sieht ihn gehen, der Platz wird frei; er kann wieder beitreten (Dialog „Wieder beitreten?“). |

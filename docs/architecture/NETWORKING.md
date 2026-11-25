@@ -165,7 +165,8 @@ Steuerzeilen ohne Nummer: `S|<name>` (Synchronisation starten), `X` (stoppen), `
 
 ## Sitzungs-Logzeilen (`session:<art>`)
 
-`session:init`, `net-ready`, `lobby`, `lobby-created`, `member`, `hosting`, `joining`,
+`session:init`, `net-ready`, `lobby`, `lobby-created`, `member`, `player` (Steam-Id und Name
+eines Mitspielers, einmal je Name; liest der Problembericht, seit 2.3.1), `hosting`, `joining`,
 `joined`, `join-request`, `join-confirm`, `join-refused`, `join-failed`, `join-cancelled`, `awaiting-park`,
 `loading-park`, `park-sent`, `park-note`, `peer-stalled`, `rejected-version`,
 `content-refused`, `content-kept` (Bahn bleibt nur hier, seit 2.3.1), `ride-refused`, `resync`, `host-gone`, `host-in-menu`, `feed`, `error`,

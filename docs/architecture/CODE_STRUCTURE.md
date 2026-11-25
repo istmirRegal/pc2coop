@@ -92,5 +92,6 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 | `tests/test_viz_lua.py` | Markierungen verdecken nichts (Umriss, Punktring) |
 | `tests/test_parks_lua.py`, `tests/test_diagnostic_lua.py`, `tests/test_probe_lua.py`, `tests/test_qa_lua.py`, `tests/test_live_lua.py` | übrige Module, Version, QA |
 | `tests/test_native_outbox.py` | DLL-Warteschlange (C++) |
+| `tests/test_native_report.py`, `tests/test_native_crash_note.py` | Problembericht ersetzt jeden Namen aus den Logs; Absturz-Notiz mit Adresse und Aufrufweg (C++, `tests/native/`) |
 | `tests/test_alpha.py`, `tests/test_coop.py`, `tests/test_collaboration.py`, `tests/test_doctor.py`, `tests/test_model.py` | Legacy-Python |
 | `tests/test_docs.py` | Dokumentation (FEAT-221) |

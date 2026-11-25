@@ -106,6 +106,26 @@ class SessionDiagnosisTests(unittest.TestCase):
         self.assertEqual((state.state, state.file), ('done', 'PC2Coop-Bericht-2026-11-22-1403.txt'))
         self.assertTrue(any(l.startswith('session:recent|report|') for l in self.logs(self.host)))
 
+    def test_a_player_who_has_left_is_still_named_for_the_report(self):
+        # GitHub issue 2: the co-player had left, so his name stayed in the report.
+        for _ in range(2):
+            self.host.lua.execute('session._Admit("76561190000000200", "Vici", "lobby")')
+        self.host.event('member:leave|76561190000000200')
+        self.host.tick()
+        lines = [l for l in self.logs(self.host) if l.startswith('session:player|')]
+        self.assertEqual(lines.count('session:player|76561190000000200|Vici'), 1, 'once per name, for the report to read')
+        self.host.lua.execute('session.Report()')
+        (command,) = [c for c in self.host.commands() if c.startswith('report|')]
+        self.assertIn('76561190000000200=Vici', command.split('|')[4:])
+
+    def test_a_guest_names_the_host_and_ignores_what_is_no_steam_id(self):
+        guest = Peer('76561190000000200', 'Vici')
+        guest.event('lobby:entered|109775240000000001|76561190000000100|Host|1')
+        guest.tick()
+        self.assertIn('session:player|76561190000000100|Host', self.logs(guest))
+        guest.lua.execute('session._Saw("12345", "Nobody"); session._Saw("76561190000000300", "")')
+        self.assertFalse([l for l in self.logs(guest) if 'Nobody' in l or l.endswith('|')])
+
     def test_report_error_and_timeout(self):
         self.host.lua.execute('session.Report()')
         self.host.event('report:error|desktop')

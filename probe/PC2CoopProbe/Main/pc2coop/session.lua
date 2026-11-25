@@ -662,6 +662,7 @@ local function join(sid, name, mode)
     local color = returning and players[sid].color or departed[sid] or COLORS[(#order - 1) % #COLORS + 1]
     players[sid] = players[sid] or {}
     players[sid].name, players[sid].color = clean(name), color
+    Session._Saw(sid, players[sid].name)
     stats[players[sid].name] = stats[players[sid].name] or {created = 0, edited = 0, deleted = 0}
     if sid ~= me then send(sid, "welcome|" .. color) end
     for _, fr in global.ipairs(friends) do if fr.sid == sid then fr.invitedAt = nil end end
@@ -1029,6 +1030,7 @@ local function parseRoster(payload)
     local list = {}
     for _, entry in global.ipairs(split(f[2] or "", ";")) do
         local p = split(entry, ",")
+        Session._Saw(p[1], p[2])
         list[#list+1] = {sid = p[1], name = p[2], color = p[3], act = p[4], x = global.tonumber(p[5]),
             y = global.tonumber(p[6]), z = global.tonumber(p[7]), yaw = global.tonumber(p[8]), base = global.tonumber(p[9]),
             fx = global.tonumber(p[10]), fy = global.tonumber(p[11]), fz = global.tonumber(p[12]),
@@ -1176,6 +1178,7 @@ local function onMessage(from, payload)
                     emit("session:join-request|" .. from)
                 end
                 requests[from] = {name = name, mode = f[4], base = f[3], dlc = f[7], mods = f[8]}
+                Session._Saw(from, name)
                 send(from, "wait|")
                 return
             end
@@ -1460,6 +1463,7 @@ local function onNet(event)
         Session._code = Session._Code(lobbyId)
         emit("session:code|" .. Session._code)
         joining, hostName, Session._ended, Session._starting = false, clean(f[4] or ""), nil, nil
+        Session._Saw(hostId, hostName)
         local phase = memory.lobby == lobbyId and memory.phase or nil
         if hostId ~= me and f[5] == "0" then
             Session._RefuseJoin("Der Host dieser Sitzung ist nicht in deiner Steam-Freundesliste. Beitritt abgebrochen.")
@@ -2926,6 +2930,21 @@ function Session._TaskError(task, failure)
     Session._guard.Report("session.task", failure, stack)
 end
 
+-- Every player this game run has seen, by Steam id (module field: the main chunk is at its
+-- limit of locals). The first time (or a new name) also as a log line "session:player|<id>|<name>":
+-- the problem report reads these lines from all logs it takes, so a co-player who has left, or
+-- one from an earlier game start, is replaced too (GitHub issue 2: the name stayed in the
+-- report in content-refused and feed lines).
+Session._seen = {}
+function Session._Saw(sid, name)
+    sid = global.tostring(sid or "")
+    name = clean(name)
+    if not global.string.match(sid, "^7656119%d%d%d%d%d%d%d%d%d%d$") or name == "" or name == "?" then return end
+    if Session._seen[sid] == name then return end
+    Session._seen[sid] = name
+    emit("session:player|" .. sid .. "|" .. name)
+end
+
 -- "Problembericht erstellen": the DLL writes the newest logs into one file on the desktop and
 -- replaces the Steam ids and these names (P0 = this player). outdir only in developer mode.
 function Session.Report(outdir)
@@ -2943,6 +2962,7 @@ function Session.Report(outdir)
         for _, p in global.ipairs(view.players or {}) do add(p.sid, p.name) end
     end
     add(hostId, hostName)
+    for sid, name in global.pairs(Session._seen) do add(sid, name) end
     Session._DumpRing("report")
     for _, e in global.ipairs(Session._guard.Recent()) do
         emit("session:report-error|" .. e.where .. "|x" .. e.count .. "|" .. global.string.sub(e.message, 1, 200))

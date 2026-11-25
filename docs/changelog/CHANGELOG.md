@@ -29,6 +29,11 @@ Besuchen und Markierungen nach dem Test des Eigners.
   einem anderen Fahrgeschäft, ging das neue verloren. Verschiebst du mehrere Fahrgeschäfte auf
   einmal, kommen jetzt alle an, nicht nur das letzte.
 - **Testbetrieb** eines Fahrgeschäfts wird jetzt übertragen, wie Öffnen und Schließen.
+- **Problembericht ohne Namen:** War ein Mitspieler schon gegangen, blieb sein Steam-Name im
+  Bericht stehen. Jetzt werden alle Spieler ersetzt, die in den Logs vorkommen – auch aus
+  früheren Spielstarts.
+- **Absturz beim Beenden:** Die Absturzmeldung beim Beenden kommt leider noch. Das Log schreibt
+  jetzt mit, wo genau es passiert; ein Problembericht danach hilft beim Finden.
 
 ## 2.3.0 – 2026-11-22
 

@@ -83,11 +83,14 @@ Werkzeuge für Entwickler und automatische Tests. Arbeitsweise: `docs/developmen
   `session:recent|<Grund>|…`; `Session._Code` (sechs Zeichen aus der Lobby-Id) →
   `session:code|…`. DLL (`native/diagnostic.cpp`): Vectored Exception Handler, höchstens
   8 Zeilen `exception|code=…|in=game+0x…|thread=…|first-chance …` je Spielstart, ohne zu
-  warten (TryAcquire), Adressen relativ zu Spiel-EXE oder DLL.
+  warten (TryAcquire), Adressen relativ zu Spiel-EXE oder DLL. Seit 2.3.1 zusätzlich
+  `|access=read|write|execute@0x…` (Zugriffsfehler) und `|stack=<Modul>+0x…<…` (bis 13 Rücksprünge
+  über die x64-Unwind-Daten, Modulname aus dem Export-Verzeichnis, ohne Loader-Lock), damit der
+  Absturz beim Beenden zeigt, welche Module beteiligt sind (DEVLOG 2026-11-25).
 - **Besonderheiten:** „first-chance“: Das Spiel kann eine solche Ausnahme noch selbst
   behandeln; erst die letzte Zeile vor dem Ende des Logs zählt. Der Befehlskanal schreibt
   `net-stage:command` nur noch dreimal. Tests: `tests/test_diagnosis_lua.py`,
-  `tools/verify_native.py`.
+  `tests/test_native_crash_note.py` (mit MSVC), `tools/verify_native.py`.
 - **Seit 2.2.0:** `dll:pinned` nach der Systemzeile; `dll:detach|process-exit` oder
   `dll:detach|unloaded-while-running` beim Entladen.
 
@@ -105,6 +108,14 @@ Werkzeuge für Entwickler und automatische Tests. Arbeitsweise: `docs/developmen
   UI-Zustand `report`. Ohne Steam wartet `Session._ReportWait` trotzdem auf die Antwort,
   nach 15 s „Keine Antwort von der Mod-DLL.“. Einen eigenen Ordner gibt es nur mit Dev-Flag
   (QA). Auswerten: `tools/read_report.py`.
+- **Seit 2.3.1:** Lua kannte nur, wer gerade in der Sitzung ist; der Name eines Mitspielers, der
+  schon gegangen war, blieb im Bericht stehen (GitHub-Issue #2, Zeilen `content-refused` und
+  `feed`). Jetzt merkt sich `Session._Saw` jeden Spieler (Host: `join`, Beitrittsanfrage; Gast:
+  Roster, Host) in `Session._seen` und schreibt `session:player|<sid>|<Name>` ins Log;
+  `Session.Report` gibt alle gemerkten Namen mit. Die DLL (`Anonymiser::learn`) liest vorher aus
+  den ganzen drei Logs (auch aus der ausgelassenen Mitte langer Logs) die Zeilen
+  `session:player|`, `session:member|` (auch in älteren Logs) und `session:net-ready|` und ersetzt
+  diese Namen ebenso. Tests: `tests/test_native_report.py` (mit MSVC), `tests/test_diagnosis_lua.py`.
 - **UI:** Im Park: Multiplayer → Einstellungen → „Für dich“; im Hauptmenü unten auf der Seite
   „Multiplayer“. Knopf des Spiels, darunter der Stand („Auf dem Desktop gespeichert:“ und der
   Dateiname in einer eigenen Zeile; daneben war im schmalen Fenster kein Platz).

@@ -35,6 +35,58 @@ void image_range(HMODULE module, ULONG_PTR& base, ULONG_PTR& end) noexcept {
     if (nt->Signature == IMAGE_NT_SIGNATURE) end = base + nt->OptionalHeader.SizeOfImage;
 }
 
+// The module an address lies in, for the crash note. No loader lock (the game may crash while
+// it holds it, e.g. when it quits): the image base comes from the unwind tables, the name from
+// the export directory of the image in memory.
+void module_of(ULONG_PTR pc, char* out, size_t size, ULONG_PTR& offset) noexcept {
+    offset = pc;
+    out[0] = 0;
+    if (pc >= exe_base && pc < exe_end) { strcpy_s(out, size, "game"); offset = pc - exe_base; return; }
+    if (pc >= own_base && pc < own_end) { strcpy_s(out, size, "PC2CoopDiagnostic.dll"); offset = pc - own_base; return; }
+    ULONG64 base = 0;
+    RtlLookupFunctionEntry(pc, &base, nullptr);
+    if (!base) { strcpy_s(out, size, "?"); return; }
+    offset = pc - base;
+    __try {
+        auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        auto nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+        const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+        if (dos->e_magic == IMAGE_DOS_SIGNATURE && nt->Signature == IMAGE_NT_SIGNATURE && dir.VirtualAddress && dir.Size) {
+            auto exports = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(base + dir.VirtualAddress);
+            const char* name = reinterpret_cast<const char*>(base + exports->Name);
+            size_t i = 0;
+            for (; i + 1 < size && i < 48 && name[i] > ' ' && name[i] != '|'; ++i) out[i] = name[i];
+            out[i] = 0;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        out[0] = 0;
+    }
+    if (!out[0]) sprintf_s(out, size, "module@0x%llX", static_cast<unsigned long long>(base));
+}
+
+// Return addresses from the fault on (x64 unwind data). A frame that cannot be read ends the walk.
+int walk_stack(const CONTEXT* fault, ULONG64* frames, int max) noexcept {
+    int count = 0;
+    __try {
+        CONTEXT context = *fault;
+        while (count < max && context.Rip) {
+            ULONG64 pc = context.Rip, base = 0;
+            frames[count++] = pc;
+            PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(pc, &base, nullptr);
+            if (function) {
+                void* handler_data = nullptr;
+                ULONG64 frame = 0;
+                RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, pc, function, &context, &handler_data, &frame, nullptr);
+            } else {
+                context.Rip = *reinterpret_cast<const ULONG64*>(context.Rsp);   // a leaf function
+                context.Rsp += 8;
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return count;
+}
+
 LONG CALLBACK crash_watch(EXCEPTION_POINTERS* info) noexcept {
     static volatile LONG written = 0;
     DWORD code = info && info->ExceptionRecord ? info->ExceptionRecord->ExceptionCode : 0;
@@ -49,13 +101,33 @@ LONG CALLBACK crash_watch(EXCEPTION_POINTERS* info) noexcept {
     }
     if (InterlockedIncrement(&written) > 8) return EXCEPTION_CONTINUE_SEARCH;
     ULONG_PTR at = reinterpret_cast<ULONG_PTR>(info->ExceptionRecord->ExceptionAddress);
-    const char* where = "other";
-    ULONG_PTR offset = at;
-    if (at >= exe_base && at < exe_end) { where = "game"; offset = at - exe_base; }
-    else if (at >= own_base && at < own_end) { where = "PC2CoopDiagnostic.dll"; offset = at - own_base; }
-    char line[256];
-    int size = sprintf_s(line, "exception|code=0x%08lX|in=%s+0x%llX|thread=%lu|first-chance (the game may still handle it)\n",
-                         static_cast<unsigned long>(code), where, static_cast<unsigned long long>(offset), GetCurrentThreadId());
+    char where[64];
+    ULONG_PTR offset = 0;
+    module_of(at, where, sizeof(where), offset);
+    char line[1200];
+    int size = sprintf_s(line, "exception|code=0x%08lX|in=%s+0x%llX|thread=%lu", static_cast<unsigned long>(code), where,
+                         static_cast<unsigned long long>(offset), GetCurrentThreadId());
+    // Since 2.3.1 (quit crash still there after the DLL was pinned): what was touched, and the
+    // way there - which modules (game, Steam, the UI, Lua, this DLL) were on the stack.
+    const EXCEPTION_RECORD* record_of = info->ExceptionRecord;
+    if (size > 0 && code == EXCEPTION_ACCESS_VIOLATION && record_of->NumberParameters >= 2) {
+        ULONG_PTR kind = record_of->ExceptionInformation[0];
+        size += sprintf_s(line + size, sizeof(line) - size, "|access=%s@0x%llX",
+                          kind == 0 ? "read" : kind == 1 ? "write" : kind == 8 ? "execute" : "?",
+                          static_cast<unsigned long long>(record_of->ExceptionInformation[1]));
+    }
+    if (size > 0 && code != EXCEPTION_STACK_OVERFLOW && info->ContextRecord) {
+        ULONG64 frames[14];
+        int count = walk_stack(info->ContextRecord, frames, 14);
+        size += sprintf_s(line + size, sizeof(line) - size, "|stack=");
+        for (int i = 1; i < count && size > 0 && size < static_cast<int>(sizeof(line)) - 160; ++i) {
+            char name[64];
+            ULONG_PTR off = 0;
+            module_of(static_cast<ULONG_PTR>(frames[i]), name, sizeof(name), off);
+            size += sprintf_s(line + size, sizeof(line) - size, "%s%s+0x%llX", i > 1 ? "<" : "", name, static_cast<unsigned long long>(off));
+        }
+    }
+    if (size > 0) size += sprintf_s(line + size, sizeof(line) - size, "|first-chance (the game may still handle it)\n");
     // Never wait here: the crashing thread may hold the lock itself.
     if (size > 0 && TryAcquireSRWLockExclusive(&file_lock)) {
         DWORD done = 0;
