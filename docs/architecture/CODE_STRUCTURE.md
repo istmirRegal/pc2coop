@@ -46,6 +46,7 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 | `board.lua` | 160 | Brett-Daten (Gebiete, Aufgaben, Kommentare, Treffpunkte, Vorschläge) | `Board.Add`, `Board.Set`, `Board.Remove`, `Board.Apply`, `Board.Lines`, `Board.Tally` |
 | `menu.lua` | 190 | F8-Entwicklerdialog (Spiel-Dialog) | `Menu.Init`, `Menu.Toggle`, `Menu.FranchiseInfo`, `Menu.Shutdown` |
 | `frontend.lua` | 50 | Sitzung im Hauptmenü ohne Park | `Frontend.Tick`, `Frontend.Session`, `Frontend.Shutdown` |
+| `crew.lua` | 280 | Personal und Maskottchen für alle (FEAT-083) | `Crew.Receive`, `Crew.Tick`, `Crew.LocalLine`, `Crew.HookPlacement`, `Crew.HookFire` |
 | `parks.lua` | 90 | Parkliste (Kennungen, keine Token), Park laden/neu | `Parks.List`, `Parks.Load`, `Parks.New` |
 | `diagnostic.lua` | 80 | DLL laden, Log, Netz-Befehle | `Diagnostic.Init`, `Diagnostic.Write`, `Diagnostic.NetCommand`, `Diagnostic.NetPoll`, `Diagnostic.HasNet` |
 | `shared.lua` | 13 | gemeinsame Tabelle über Modul-Instanzen (`api.ui2.__pc2coopShared`) | – |
@@ -90,7 +91,7 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 | `tests/test_diagnosis_lua.py`, `tests/test_read_report.py` | Fehler mit Stapel, Schnappschuss, Bericht (FEAT-222, FEAT-223) |
 | `tests/test_fuzz_session_lua.py` | Fuzzing der Sitzung über ein gestörtes Netz, bösartige Nachrichten (`SECURITY.md`) |
 | `tests/test_viz_lua.py` | Markierungen verdecken nichts (Umriss, Punktring) |
-| `tests/test_parks_lua.py`, `tests/test_release_lua.py`, `tests/test_diagnostic_lua.py`, `tests/test_probe_lua.py`, `tests/test_qa_lua.py`, `tests/test_live_lua.py` | übrige Module, Version, QA |
+| `tests/test_parks_lua.py`, `tests/test_release_lua.py`, `tests/test_crew_lua.py`, `tests/test_diagnostic_lua.py`, `tests/test_probe_lua.py`, `tests/test_qa_lua.py`, `tests/test_live_lua.py` | übrige Module, Version, QA |
 | `tests/test_native_outbox.py` | DLL-Warteschlange (C++) |
 | `tests/test_native_report.py`, `tests/test_native_crash_note.py` | Problembericht ersetzt jeden Namen aus den Logs; Absturz-Notiz mit Adresse und Aufrufweg (C++, `tests/native/`) |
 | `tests/test_alpha.py`, `tests/test_coop.py`, `tests/test_collaboration.py`, `tests/test_doctor.py`, `tests/test_model.py` | Legacy-Python |

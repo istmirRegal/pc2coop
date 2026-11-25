@@ -811,7 +811,7 @@ end
 -- more is kept). The host itself is not limited. Module fields: the main chunk is at its limit.
 Session._rates = {}
 Session.RATE_LIMITS = {chat = {8, 300}, board = {20, 300}, ["ride-invite"] = {2, 600}, rate = {10, 600},
-    time = {10, 300}, who = {30, 60}, ["take-ask"] = {6, 300}}
+    time = {10, 300}, who = {30, 60}, ["take-ask"] = {6, 300}, staff = {40, 600}}
 function Session._Allow(sid, kind)
     local rule = Session.RATE_LIMITS[kind]
     if not rule or sid == me then return true end
@@ -875,6 +875,8 @@ local function hostChange(sid, f)
         end
     elseif f[1] == "hold" and players[sid] then
         hostHold(sid, f[2] or "", f[3] or "", f[4] or "")
+    elseif f[1] == "staff" and players[sid] then
+        Session._HostStaff(sid, f)
     elseif f[1] == "time" and players[sid] and rules.speed == "host" and sid ~= me then
         -- Only the host sets the game speed: the player's game goes back to the host's.
         local hostPaused, hostIndex = World.Time()
@@ -1142,7 +1144,7 @@ function Session.OnSyncLine(line)
         if file and file ~= "-" then net.NetCommand("file|" .. hostId .. "|" .. file .. "|" .. file) end
     end
     if kind ~= "up" and kind ~= "del" and kind ~= "pres" and kind ~= "baseline" and kind ~= "cmd" and kind ~= "hold"
-        and kind ~= "ride" then return end
+        and kind ~= "ride" and kind ~= "staff" then return end
     local wire = (kind == "baseline" and "base" or kind) .. "|" .. rest
     if kind == "up" then
         local part, gid = global.string.match(rest, "^(%d+)|([^|]*)|")
@@ -2060,6 +2062,46 @@ function Session.Ping()
     local wire = "ping|" .. num(x) .. "|" .. num(y) .. "|" .. num(z) .. "|" .. gid
     if role == "host" then hostChange(me, split(wire, "|")) else send(hostId, wire) end
     return true
+end
+
+-- Host: a player hired, moved or fired staff (crew.lua, FEAT-083). A hire gets an id; the
+-- author learns it (E), the others make the member (W). Moves and fires go to the others as
+-- they are. A mascot from a DLC someone lacks is not passed on (as with rides, ADR-025).
+function Session._HostStaff(sid, f)
+    local Crew = global.require("pc2coop.crew")
+    local x, y, z
+    if f[2] == "hire" or f[2] == "move" then
+        x, y, z = Session._Finite(f[4]), Session._Finite(f[5]), Session._Finite(f[6])
+        if not x or not y or not z then return end
+    end
+    if f[2] == "hire" then
+        local prefab, entity = f[3], global.tonumber(f[7])
+        if not Crew.PREFABS[prefab or ""] or not entity then return end
+        local need = Crew.Need(prefab)
+        if contentGuard and need > 0 then
+            local missing = Session._LackingNames(need)
+            if #missing > 0 then
+                local text = global.table.concat(missing, ", ")
+                if sid == me then Session._ContentRefused(need, text)
+                else send(sid, "content|" .. global.math.floor(need) .. "|" .. text) end
+                return
+            end
+        end
+        counter = counter + 1
+        local gid = global.string.format("w%s-%d", global.string.sub(sid, -6), counter)
+        noteAction(sid, "eingestellt", prefab)
+        local out = {{sid, "E|" .. gid .. "|" .. global.math.floor(entity)}}
+        for _, d in global.ipairs(others(sid, global.string.format("W|%s|%s|%s|%s|%s", gid, prefab, num(x), num(y), num(z)))) do
+            out[#out+1] = d
+        end
+        deliver(out)
+    elseif f[2] == "move" or f[2] == "fire" then
+        local ref, raw = Crew.CleanRef(f[3]), Crew.CleanRef(f[2] == "move" and f[7] or f[4]) or ""
+        if not ref then return end
+        local line = f[2] == "move" and global.string.format("V|%s|%s|%s|%s|%s", ref, num(x), num(y), num(z), raw)
+            or ("F|" .. ref .. "|" .. raw)
+        deliver(others(sid, line))
+    end
 end
 
 -- A shared id a mark may carry: a scenery part, never a ride (F/S) or anything odd.

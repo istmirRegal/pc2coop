@@ -5,6 +5,10 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 
 ## Unveröffentlicht
 
+- **Personal und Maskottchen für alle:** Wer Hausmeister, Mechaniker, Verkäufer, Rettungs-
+  schwimmer, Fahrgeschäft-Personal, Sicherheitsleute oder ein Maskottchen einstellt, verschiebt
+  oder entlässt, tut das jetzt für alle. Ein Maskottchen aus einem DLC, das jemandem fehlt, bleibt
+  bei dir (mit Hinweis).
 - **Wege kommen an:** Baute ein Mitspieler mehrere Wege kurz hintereinander, kam beim anderen
   keiner davon an. Jetzt wird jeder Weg einzeln gebaut, und ein fehlerhafter Weg nimmt die
   anderen nicht mehr mit.

@@ -226,3 +226,24 @@ Host-Logik in `probe/PC2CoopProbe/Main/pc2coop/session.lua`.
   Name „host“ (Löschung durch den Host) wird zu „Ein Mitspieler“. Grund `fremd` (Sitzungsregel)
   hat seine eigene Meldung und bekommt keine Marke. Geprüft in der Testkopie mit
   nachgestelltem Mitspieler (gehalten, schneller, Karte als Rückfall).
+
+### FEAT-083 – Personal und Maskottchen
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-061, FEAT-038
+- **Funktion:** Stellt ein Spieler Personal ein (Hausmeister, Mechaniker, Verkäufer, Rettungs-
+  schwimmer, Fahrgeschäft-Personal, Sicherheit) oder ein Maskottchen, steht es bei allen an
+  derselben Stelle. Verschieben und Entlassen gehen mit. Ein Maskottchen aus einem DLC, das ein
+  Spieler nicht hat, wird nicht weitergegeben (der Einstellende bekommt den Hinweis).
+- **Technik:** `probe/PC2CoopProbe/Main/pc2coop/crew.lua`. Haken (Datenbank) an
+  `Editors.Staff.StaffPlacementMode._CommitStaffMember` (Einstellen, Verschieben) und
+  `Helpers.StaffUtils.Fire`; sie melden über `shared.onStaff` an `sync.lua` → `sync:staff|…` →
+  Host (`Session._HostStaff`): Kennung `w<sid>-<n>`, `E` an den Einstellenden, `W`/`V`/`F` an die
+  anderen (NETWORKING). Empfänger: `Crew.Receive`, Einstellungen in eigener Warteschlange
+  (`Crew.Tick`): `GenerateRandomStaff(prefab, 0, token)`, Token, warten bis `GetIsStaffMember`,
+  30 Frames, dann Position, `SetStaffMemberSuspended(false)`, `SetStaffMemberParkZone`.
+  Personal aus dem geladenen Park findet jedes Spiel über den Rohnamen (`GetStaffRawName`).
+- **Besonderheiten:** Jeder andere Personal-Aufruf vor `GetIsStaffMember` liest im Spiel hinter
+  die Personal-Tabelle und stürzt ab (Testkopie: `SetStaffMemberSuspended`, `HasStaffBrain`,
+  `GetStaffMemberType`, Index −1); `SetStaffUIName` direkt nach dem Erzeugen ebenso. Neu
+  eingestellte Leute heißen bei jedem Spieler anders (zufälliger Name des Spiels). Nicht
+  übertragen: Gehalt, Schulung, Dienstplan, Zonen-Zuweisung danach. Geprüft: Einstellen,
+  Verschieben, Entlassen per Skript in der Testkopie; nicht mit zwei PCs.

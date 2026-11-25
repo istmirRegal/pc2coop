@@ -5,6 +5,14 @@ Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
 ## 2026-11-25 – 2.4.0 (in Arbeit): Koop komplett, Paket P1 Weg 2
 
+- P2 Personal und Maskottchen (FEAT-083, `crew.lua`): Haken an `StaffPlacementMode._CommitStaffMember`
+  und `StaffUtils.Fire` → `sync:staff` → Host (`Session._HostStaff`, Kennung `w…`, `E`/`W`/`V`/`F`).
+  Bereit-Signal gefunden: `GetIsStaffMember` ist im Frame nach dem Token noch falsch, ab dem
+  nächsten wahr und stürzt nie ab; jeder andere Aufruf vorher liest hinter die Personal-Tabelle
+  (Index −1, Absturz). Testkopie: Hausmeister und Chief Beef über `W` eingestellt, Maskottchen
+  sofort per `F` (vorgemerkt) entlassen, Hausmeister per `V` verschoben und per `F` entlassen;
+  Haken beim Laden installiert. Nicht geprüft: Einstellen mit der echten Maus (der Haken selbst)
+  und zwei PCs. Beenden-Klick im Park braucht vorher eine Mausbewegung über dem Knopf (Hover).
 - Auftrag des Eigners (Plan in `docs/project/ROADMAP.md`, Abschnitt 2.4.0). Grundlage: Bericht mit zwei
   echten PCs (Issue #2): Weg 2 (Editor-Aufrufe: Wege, Gelände, Pools, ebene Fahrgeschäfte) kam nicht an.
 - Prüfaufbau in der Testkopie (QA-Skripte, nicht im Repo): die Testkopie ist Host, nimmt jede

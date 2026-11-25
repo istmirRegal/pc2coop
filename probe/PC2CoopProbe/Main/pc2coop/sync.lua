@@ -21,6 +21,7 @@ local Recorder = global.require("pc2coop.recorder")
 local World = global.require("pc2coop.world")
 local shared = global.require("pc2coop.shared")
 local Dlc = global.require("pc2coop.dlc")
+local Crew = global.require("pc2coop.crew")
 
 local emit = function() end
 local active = false
@@ -44,7 +45,7 @@ local MAX_RUN = 64        -- scenery changes applied together (a blueprint has 1
 -- the player's preview and previews it again. A blueprint of 532 parts brought 532 M lines;
 -- each one re-previewed the restaurant the host held, the game stuttered and fell over in
 -- GetCommitFailReasons (owner, 2026-11-25).
-local MAPPING = {M = true, A = true, R = true}
+local MAPPING = {M = true, A = true, R = true, W = true, E = true, V = true, F = true}   -- + staff (crew.lua)
 local runProgress = nil   -- {done}: replay batches of the running K run already committed
 local MAX_MAPPING = 200   -- per frame (A lines come by the thousand when a friend joins)
 local heldParts = {}      -- local part -> true: what the local player holds in the editor right now
@@ -383,7 +384,10 @@ end
 -- Internal checks must never wait on our own remote task.
 local function previewing() return (raw.IsPreviewingChangeList or global.api.undo.IsPreviewingChangeList)() end
 
-function Sync.Init(logger) emit = logger end
+function Sync.Init(logger)
+    emit = logger
+    Crew.Init(function(line) emit("sync:" .. line) end)
+end
 
 function Sync.BaselineCount() return baselineCount end
 
@@ -772,6 +776,9 @@ local function runOp(f, quiet)
     elseif kind == "R" then
         -- f[5]: who was in the way (from the host; the session cleans it before showing it).
         emit("sync:rejected|" .. global.tostring(f[3]) .. "|" .. global.tostring(f[4]) .. "|" .. global.tostring(f[5] or ""))
+    elseif kind == "W" or kind == "E" or kind == "V" or kind == "F" then
+        -- Staff and mascots (crew.lua): a hire waits in crew's own queue, never in this one.
+        Crew.Receive(f)
     end
     lastSeq = seq
     if not quiet then emit("sync:applied|" .. global.tostring(seq)) end
@@ -934,6 +941,12 @@ function Sync.Tick()
         wrapped = true
         emit(ok and "sync:hooks-installed" or ("sync:hook-error|" .. global.tostring(failure)))
         shared.undoGuard = Sync.MayUndo
+        -- Staff hired, moved or fired here (hooks in crew.lua) go to the session as staff lines.
+        shared.onStaff = function(action, entity, prefab, x, y, z)
+            if not active then return end
+            local line = Crew.LocalLine(action, entity, prefab, x, y, z)
+            if line then emit("sync:" .. line) end
+        end
         global.pcall(function() playerName = global.api.player.GetPlayerName() or playerName end)
         emit("sync:ready|" .. global.tostring(playerName))
     end
@@ -1060,6 +1073,7 @@ function Sync.Tick()
             end)
         end
     end
+    if active then global.pcall(Crew.Tick) end
     if active and frames % 8 == 0 then global.pcall(hold); global.pcall(presence) end
     if active and frames % 60 == 30 then global.pcall(reconcile) end
 end
@@ -1071,6 +1085,8 @@ function Sync.Stop()
     heldParts, remoteLocked, lastHold, activityText = {}, {}, "", nil
     shared.undoGuard = nil
     shared.dlcRefused = nil   -- this instance's callback; it would keep it alive after the park
+    shared.onStaff = nil
+    Crew.Reset()
     Replay.Stop()
     Rides.Stop()
     emit("sync:not-ready")

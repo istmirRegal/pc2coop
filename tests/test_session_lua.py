@@ -43,7 +43,7 @@ class Peer:
         self.sid, self.name = sid, name
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(FAKES)
-        for module in ('shared', 'dlc', 'world', 'rides', 'visitor', 'board', 'figure', 'shop', 'guard', 'lang'):
+        for module in ('shared', 'dlc', 'world', 'rides', 'visitor', 'board', 'figure', 'shop', 'guard', 'lang', 'crew'):
             source = (SOURCE.parent / f'{module}.lua').read_text(encoding='utf8')
             self.lua.eval('function(n, s) package.preload["pc2coop." .. n] = function() return assert(load(s, n, "t", _G))() end end')(module, source)
         loader = self.lua.eval('function(s) return assert(load(s, "session", "t", _G))() end')
@@ -643,6 +643,50 @@ class LobbyTests(unittest.TestCase):
         sam.local_change('sync:up|102||0|DLC_Rock|1|2|3|0|0|0|1|1')
         self.pump(4)
         self.assertTrue(any('DLC_Rock' in op for op in self.peers['200'].ops()))
+
+    def staff_ops(self, peer, since):
+        return ['|'.join(op.split('|')[:1] + op.split('|')[2:]) for op in peer.ops()[since:] if op[:2] in ('E|', 'W|', 'V|', 'F|')]
+
+    def test_staff_hire_gets_an_id_from_the_host_and_reaches_the_others(self):
+        # FEAT-083 (2.4.0): Alex hires a janitor; the host names it, Alex learns the id, the others make it.
+        park(self.peers['100'])
+        self.pump(14)
+        host, alex, sam = self.peers['100'], self.peers['200'], self.peers['300']
+        since = {sid: len(p.ops()) for sid, p in self.peers.items()}
+        alex.local_change('sync:staff|hire|Janitor|1.00|2.00|3.00|77')
+        self.pump(6)
+        mine = self.staff_ops(alex, since['200'])
+        self.assertEqual(len(mine), 1)
+        self.assertRegex(mine[0], r'^E\|w\w+-\d+\|77$')
+        gid = mine[0].split('|')[1]
+        for peer, sid in ((host, '100'), (sam, '300')):
+            self.assertEqual(self.staff_ops(peer, since[sid]), [f'W|{gid}|Janitor|1|2|3'])
+        since = {sid: len(p.ops()) for sid, p in self.peers.items()}
+        alex.local_change(f'sync:staff|move|{gid}|4.00|5.00|6.00|Random 1')
+        alex.local_change(f'sync:staff|fire|{gid}|Random 1')
+        self.pump(6)
+        self.assertEqual(self.staff_ops(sam, since['300']), [f'V|{gid}|4|5|6|Random 1', f'F|{gid}|Random 1'])
+        self.assertEqual(self.staff_ops(alex, since['200']), [], 'the author has done it already')
+        # Odd lines are dropped by the host.
+        since = {sid: len(p.ops()) for sid, p in self.peers.items()}
+        for line in ('sync:staff|hire|Rocket|1|2|3|5', 'sync:staff|hire|Janitor|nan|2|3|5', 'sync:staff|fire|a;b|c',
+                     'sync:staff|move|w1|1|2'):
+            alex.local_change(line)
+        self.pump(6)
+        self.assertEqual(self.staff_ops(sam, since['300']), [])
+
+    def test_a_mascot_from_a_dlc_someone_lacks_is_not_passed_on(self):
+        park(self.peers['100'])
+        self.pump(14)
+        for sid, mask in (('100', 3 + 4), ('200', 3 + 4), ('300', 1)):
+            self.peers[sid].lua.execute(f'api.content = api.content or {{}}; api.content.DLC_PDLC2 = 4; session.SetDlc({mask})')
+        self.pump(40)
+        host, alex, sam = self.peers['100'], self.peers['200'], self.peers['300']
+        since = len(sam.ops())
+        alex.local_change('sync:staff|hire|Wizard|1|2|3|77')
+        self.pump(6)
+        self.assertEqual(self.staff_ops(sam, since), [])
+        self.assertEqual(self.staff_ops(alex, since and 0), [])
 
     def test_a_ride_from_a_dlc_not_everyone_owns_is_not_passed_on(self):
         park(self.peers['100'])

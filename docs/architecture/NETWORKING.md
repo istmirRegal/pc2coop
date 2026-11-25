@@ -25,6 +25,7 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `base` | Anzahl | Baseline nach dem Laden | FEAT-030 |
 | `pres` | Kamera, Blickpunkt, Aktivität, Fokus | Anwesenheit (mehrmals pro Sekunde) | FEAT-090–099 |
 | `hold` | label, gids, items | Objekt in der Hand (leer = losgelassen) | FEAT-062 |
+| `staff` | `hire`, prefab, x, y, z, entity / `move`, ref, x, y, z, raw / `fire`, ref, raw | Personal oder Maskottchen eingestellt, verschoben, entlassen (seit 2.4.0); ref = Kennung des Hosts oder `n:<Rohname>` | FEAT-083 |
 | `ping` | x, y, z, gid (leer oder Teil-Id, seit 2.0.0) | Ping | FEAT-095 |
 | `who` | gid | Urheber erfragen | FEAT-098 |
 | `time` | paused, index | Pause/Tempo | FEAT-078 |
@@ -89,6 +90,10 @@ Der Host schickt Änderungen als `ops\n<Zeile>\n<Zeile>…`. Beim Empfänger num
 | `R` | gid, grund, wer | eigene Änderung abgelehnt (`veraltet`, `geloescht`, `fremd`, `gesperrt`, `unbekannt`); wer = wer zuletzt geändert hat oder hält (FEAT-082) |
 | `Y` | alt, neu, datei | Bahn gegen Bauplan tauschen |
 | `K` | batch | abgespielte Editor-Aufrufe |
+| `W` | gid, prefab, x, y, z | Personal/Maskottchen hier einstellen (seit 2.4.0, crew.lua) |
+| `E` | gid, entity | die eigene Einstellung hat diese Kennung |
+| `V` | ref, x, y, z, raw | Personal verschoben |
+| `F` | ref, raw | Personal entlassen |
 
 Steuerzeilen ohne Nummer: `S|<name>` (Synchronisation starten), `X` (stoppen), `C|…` (Kamera setzen).
 
@@ -153,6 +158,8 @@ pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<se
 | `cmd` | lokaler Replay-Batch, dahinter die DLC-Bits seiner Fahrgeschäfte (FEAT-065, FEAT-038) |
 | `ride`, `ridedel` | Bahn-Bauplan fertig (mit DLC-Bits) / Datei löschen (FEAT-072) |
 | `dlc-checks`, `dlc-refused`, `dlc-kept`, `dlc-missing` | DLC von Fahrgeschäften (FEAT-038, seit 2.3.1, `dlc.lua`): Zahl der geprüften Platzier-Modi; eigene Platzierung abgebrochen (Bits, Namen); Bahn bleibt nur hier (Bits, Namen); fremdes Fahrgeschäft hier nicht gebaut, nie wiederholt (seq, Bits) |
+| `staff` | eigenes Personal eingestellt, verschoben, entlassen (FEAT-083) |
+| `crew:hired`, `crew:id`, `crew:moved`, `crew:fired`, `crew:unknown`, `crew:dlc-missing`, `crew:hire-failed`, `crew:hire-timeout`, `crew:bad-line` | Personal-Zeilen anwenden (FEAT-083) |
 | `hold`, `hold-denied`, `hold-lost` | Halten (FEAT-062, FEAT-080); `hold-denied` mit Name und gid, `hold-lost` mit wer und gid (FEAT-082) |
 | `applied`, `apply-error`, `read-error`, `run-split`, `preview-resumed`, `commit-refused` | Anwenden fremder Änderungen |
 | `desync` | nicht übernehmbar (FEAT-076) |
