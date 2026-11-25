@@ -25,7 +25,10 @@ Eine vollständige Kopie des Spiels außerhalb des Repositorys (im Arbeitsordner
 2. Freier Platz auf C: (`(Get-PSDrive C).Free`) – voll = Spiel endet mit 0xFDEAD.
 3. Keine Maus-/Tastatur-Eingaben auf dem Desktop des Eigners, solange er am PC ist
    (`tools/game_input.ps1` nur, wenn er ausdrücklich weg ist). Nie im Hauptmenü klicken:
-   „Fortsetzen“ lädt echte Spielstände.
+   „Fortsetzen“ lädt echte Spielstände. Ausnahme (Eigner, 2026-11-25): OK in der Rückfrage
+   „Planet Coaster 2 beenden?“ der Testkopie (nach `CloseMainWindow`, Bild vorher prüfen,
+   1920×1080: 814/690). `game_input.ps1` sendet nichts, wenn das Spiel nicht vorne ist (Exit 2);
+   den ersten Klick nach dem Holen nimmt das Spiel oft nicht an.
 4. Nie die Installation oder Spielstände des Eigners anfassen (ADR-008).
 
 **Ablauf:**
@@ -41,6 +44,11 @@ python tools/game_bot.py --game-dir <Testkopie> "new-test-park:[PC2CoopSync] syn
 - Log: `Win64\ovldata\PC2CoopProbe\pc2coop-diagnostic-<pid>.log` der Testkopie (enthält
   Steam-Namen und -IDs: nie committen).
 - In kleinen Schritten testen. Nach einem Absturz des PCs zuerst Kernel-Power 41 lesen.
+- Absturz des Spiels: Der Absturzmelder legt ein Abbild unter
+  `%TEMP%\Frontier Developments\Planet Coaster 2\CrashDumps` ab (Testkopie und echtes Spiel des
+  Eigners; Ausnahme, Adresse, Stapel aller Threads). Nur lokal lesen, nie ins Repository (Speicher
+  des Spiels, Steam-ID im Aufruf). Beenden ohne Mods: ACSE und `PC2CoopProbe` der Testkopie nach
+  `_disabled/` verschieben (danach zurück); `-loadpark` lädt in der Release-Version keinen Park.
 
 **Mitspieler nachstellen** (Lua-Skript in der Testkopie):
 ```lua

@@ -259,6 +259,11 @@ Manager.Shutdown=function(self)
     global.pcall(self.viz.Clear)
     global.pcall(self.menu.Shutdown)
     global.pcall(self.ui.Shutdown)
+    -- Nothing of the game may outlive the park in the mod's modules: what is still held when
+    -- Lua closes on quitting is freed after the game's systems are gone (the crash on quitting,
+    -- Session.Release). The HUD hook's own Shutdown clears hud too, if the game calls it.
+    global.pcall(self.session.Release)
+    global.pcall(function() global.require("pc2coop.shared").hud = nil end)
 end
 
 Mutators.VerifyManagerModule(Manager)

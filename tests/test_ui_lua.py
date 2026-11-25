@@ -182,7 +182,8 @@ class UiTests(unittest.TestCase):
             require = function(name) return package.preload[name]() end   -- like the main menu
             api.save = {GetExistingSaves_SortOldestFirst = function() end,
                 GetSaveMetadata = function(token) return {tSave = {sGameMode = "sandbox", sWorldName = "Taiga"}} end,
-                GetSaveCustomName = function(token) return "Talpark" end}
+                GetSaveCustomName = function(token) return "Talpark" end,
+                GetSaveIdentifier = function(token) return "id-" .. token end}
             menuHud.parkLoadSaveManager = {
                 EnumerateParkSaves = function(self) return true, {"token-a"} end,
                 LoadParkFromSaveToken = function(self, token) calls.loaded = token; return true end}

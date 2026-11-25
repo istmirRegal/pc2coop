@@ -137,6 +137,9 @@ Hauptcode: `probe/PC2CoopProbe/Main/pc2coop/session.lua` (Rolle, Nachrichten, Zu
   neu; die Speicher-Token der Liste lagen in der einen `parks.lua`-Instanz, geladen wurde mit
   einer neuen, leeren. Seit 2.0.0 hält `ui.lua` eine Instanz (`parks()`), Test in
   `tests/test_ui_lua.py`. Ausweg in 1.13.0: den Park über das Lade-Menü des Spiels öffnen.
+- **Seit 2.3.1:** Die Liste merkt sich die Kennung des Spielstands (`api.save.GetSaveIdentifier`),
+  kein Token; `Parks.Load` sucht das Token neu (`Parks._Find`). Gehaltene Token räumte Lua erst
+  beim Beenden auf, nach dem Speichersystem des Spiels (Absturz beim Beenden, DEVLOG 2026-11-25).
 
 ### FEAT-033 – Parkwechsel des Hosts für alle (Stage)
 - **Status:** Implemented · **Seit:** 1.8.0

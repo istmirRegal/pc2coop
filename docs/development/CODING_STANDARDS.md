@@ -16,6 +16,10 @@
 - **Jeder Aufruf von Spiel-APIs in `global.pcall`.** Ein Fehler darf nie das Spiel stoppen;
   Fehler ins Log (`emit`/`Diagnostic.Write`).
 - Zustand über Parkwechsel: `shared.lua` oder DLL-`kv`, nicht in Modul-Variablen.
+- **Keine Spielobjekte über das Ende hinaus:** Manager, Environment, Speicher-Token und andere
+  Userdata nur so lange halten, wie Park oder Menü laufen; beim Ende loslassen (`Session.Release`,
+  `Menu.Shutdown`). Rückrufe in `shared` (hängt bis zum Beenden am `api`-Table) halten ihre ganze
+  Modul-Instanz fest: beim Ende entfernen. Für Listen Kennungen merken, keine Token (`parks.lua`).
 - Netz-Eingaben prüfen: `clean`/`cleanText` (Länge, Zeichen), `validGid`, `validResource`,
   `validRideKey`, Zahlen mit `tonumber` + Bereich. Nie `load`/`loadstring` auf Netzdaten (ADR-005).
 - Host-Logik nur in `session.lua` (`hostChange`, `authority*`); Basismodule ohne Sitzungswissen.

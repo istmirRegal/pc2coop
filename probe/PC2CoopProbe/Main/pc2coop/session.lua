@@ -1742,9 +1742,11 @@ function Session.Init(logger, diagnostic, syncModule, parkManager)
     Session._guard.Init(function(line) emit(line) end, function() Session._DumpRing("first-error") end)
     global.pcall(function() gameVersion = clean(global.api.game.GetVersionString()) end)
     if context == "park" then
-        shared.onTime = function(paused, index) Session._LocalTime(paused, index) end
-        shared.onNotification = function(text, entity) Session._ParkNote(text, entity) end
-        shared.lackingDlc = function(need) return Session.LackingDlc(need) end
+        Session._callbacks = {
+            onTime = function(paused, index) Session._LocalTime(paused, index) end,
+            onNotification = function(text, entity) Session._ParkNote(text, entity) end,
+            lackingDlc = function(need) return Session.LackingDlc(need) end}
+        for key, callback in global.pairs(Session._callbacks) do shared[key] = callback end
     end
     helloLobby = nil   -- a new menu or park: the DLL reports the lobby again
     global.pcall(function()
@@ -2748,6 +2750,21 @@ function Session.DismissJoin()
     end
     joinFailure, joining = nil, false
     if inLobby then Session.Leave() end
+end
+
+-- The park or the main menu shuts down (pc2coopqa.lua, frontend.lua): let go of everything of
+-- the game this instance holds. shared hangs on the engine's api table for the whole run; the
+-- callbacks there kept this instance alive with the game's park load/save manager, its save
+-- token of the active park and that save's preview image - freed only when Lua closed on
+-- quitting, after the game's save system was gone: the crash on every quit since 1.x
+-- (game+0x190D433, read of 0x1F0; DEVLOG 2026-11-25). The next Init brings new ones. A
+-- callback another instance has put there meanwhile stays.
+function Session.Release()
+    manager = nil
+    for key, callback in global.pairs(Session._callbacks or {}) do
+        if shared[key] == callback then shared[key] = nil end
+    end
+    Session._callbacks = nil
 end
 
 function Session.Leave()

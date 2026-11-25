@@ -66,6 +66,30 @@ class ProbeLuaTests(unittest.TestCase):
         self.assertTrue(any('api.undo.CommitPreview=function' in m for m in messages))
         self.assertTrue(any('world-mutations=0; editor-hooks=registered; save-calls=0' in m for m in messages))
 
+    def test_the_ui_package_is_unmapped_when_the_game_quits(self):
+        # The crash on quitting at game+0x14FF2C2 (DEVLOG 2026-11-25): the game unmaps its own
+        # Gameface packages when it quits; ours stayed mapped until the engine was gone.
+        self.lua.execute('''
+            calls = {}
+            api.ui2 = {MapResources = function(name) calls[#calls+1] = "map " .. name end,
+                UnmapResources = function(name) calls[#calls+1] = "unmap " .. name end,
+                CreateView = function() end}
+        ''')
+        self.module.Init()
+        self.module.Init()
+        self.lua.execute('''
+            api.ui2.UnmapResources("SomethingElse")
+            api.ui2.UnmapResources("UserInterfaceEssentials")
+            api.ui2.UnmapResources("UserInterfaceImages")
+            api.ui2.UnmapResources("UserInterfaceEssentials")
+        ''')
+        self.assertEqual(list(self.lua.eval('calls').values()), [
+            'map PC2CoopUI', 'map PC2CoopUI', 'unmap SomethingElse', 'unmap PC2CoopUI',
+            'unmap UserInterfaceEssentials', 'unmap UserInterfaceImages', 'unmap UserInterfaceEssentials'])
+        messages = tuple(self.lua.globals().messages.values())
+        self.assertTrue(any('ui-unmap-hook=installed' in m for m in messages))
+        self.assertTrue(any('ui-unmap-hook=present' in m for m in messages), 'wrapped once')
+
     def test_marker_does_not_require_debug_logger(self):
         self.lua.execute('api.debug=nil')
         self.module.Init()

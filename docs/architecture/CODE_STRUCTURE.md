@@ -28,7 +28,7 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 
 | Datei | Zeilen | Aufgabe | Wichtige Funktionen |
 |---|---|---|---|
-| `session.lua` | 2540 | Sitzung: Lobby, Beitritt, Rollen, Host-Autorität, alle Spieler-Nachrichten, Team, Besuch-Netz | `Session.Init`, `Session.Tick`, `Session.OnSyncLine`, `Session.Host`, `Session.JoinFriend`, `Session.Answer`, `Session.View`, `Session.Leave`, `Session.Resync`, `Session.BuyPick`, `Session.Rate`, `Session.Emote` |
+| `session.lua` | 2540 | Sitzung: Lobby, Beitritt, Rollen, Host-Autorität, alle Spieler-Nachrichten, Team, Besuch-Netz | `Session.Init`, `Session.Tick`, `Session.OnSyncLine`, `Session.Host`, `Session.JoinFriend`, `Session.Answer`, `Session.View`, `Session.Leave`, `Session.Release`, `Session.Resync`, `Session.BuyPick`, `Session.Rate`, `Session.Emote` |
 | `sync.lua` | 980 | Szenerie-Sync, Halten, Undo-Sperre, Anwenden fremder Teile | `Sync.Init`, `Sync.Tick`, `Sync.Receive`, `Sync.LocalPart`, `Sync.GidToEntity`, `Sync.EntityToGid`, `Sync.SetRemoteLocks`, `Sync.MayUndo`, `Handlers.BeforeCommit`, `Handlers.AfterCommit`, `Handlers.AfterUndo` |
 | `replay.lua` | 808 | Whitelist-Replay von Editor-Aufrufen (Gelände, Wege, Stempel, Seen, Löschen) | `Replay.Install`, `Replay.OnPreview`, `Replay.OnCommit`, `Replay.OnCancel`, `Replay.Apply`, `Replay.Split`, `Replay.Remap` |
 | `rides.lua` | 450 | Bahnen als Bauplan-Dateien | `Rides.Install`, `Rides.Tick`, `Rides.Apply`, `Rides.Editing`, `Rides.ValidKey`, `Rides.ValidFile`, `Rides.FileReady` |
@@ -44,9 +44,9 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 | `ui.lua` | 540 | Zustand für die Oberfläche (DataStore `pc2coop`), Aktionen aus `Request` | `Ui.Init`, `Ui.Tick`, `Ui.Toggle`, `Ui.SetOpen`, `Ui._Request` |
 | `world.lua` | 290 | Spiel-Zugriffe: Kamera, Zeit, Zahlen, HUD-/Meldungs-Hooks, DLC | `World.HookHUD`, `World.HookNotifications`, `World.Camera`, `World.SetCamera`, `World.FocusPoint`, `World.Time`, `World.SetTime`, `World.Numbers`, `World.RequiredDLC`, `World.LeaveTool` |
 | `board.lua` | 160 | Brett-Daten (Gebiete, Aufgaben, Kommentare, Treffpunkte, Vorschläge) | `Board.Add`, `Board.Set`, `Board.Remove`, `Board.Apply`, `Board.Lines`, `Board.Tally` |
-| `menu.lua` | 190 | F8-Entwicklerdialog (Spiel-Dialog) | `Menu.Init`, `Menu.Toggle`, `Menu.FranchiseInfo` |
+| `menu.lua` | 190 | F8-Entwicklerdialog (Spiel-Dialog) | `Menu.Init`, `Menu.Toggle`, `Menu.FranchiseInfo`, `Menu.Shutdown` |
 | `frontend.lua` | 50 | Sitzung im Hauptmenü ohne Park | `Frontend.Tick`, `Frontend.Session`, `Frontend.Shutdown` |
-| `parks.lua` | 60 | Parkliste, Park laden/neu | `Parks.List`, `Parks.Load`, `Parks.New` |
+| `parks.lua` | 90 | Parkliste (Kennungen, keine Token), Park laden/neu | `Parks.List`, `Parks.Load`, `Parks.New` |
 | `diagnostic.lua` | 80 | DLL laden, Log, Netz-Befehle | `Diagnostic.Init`, `Diagnostic.Write`, `Diagnostic.NetCommand`, `Diagnostic.NetPoll`, `Diagnostic.HasNet` |
 | `shared.lua` | 13 | gemeinsame Tabelle über Modul-Instanzen (`api.ui2.__pc2coopShared`) | – |
 | `qa.lua` | 1370 | QA-Befehle, Testpark-Schutz, Lua-Postfach (nur Dev-Flag) | `QA.Init`, `QA.Tick`, `QA.IsOwnTestPark`, `QA.HookManager`, `QA.HookFrontend` |
@@ -90,7 +90,7 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 | `tests/test_diagnosis_lua.py`, `tests/test_read_report.py` | Fehler mit Stapel, Schnappschuss, Bericht (FEAT-222, FEAT-223) |
 | `tests/test_fuzz_session_lua.py` | Fuzzing der Sitzung über ein gestörtes Netz, bösartige Nachrichten (`SECURITY.md`) |
 | `tests/test_viz_lua.py` | Markierungen verdecken nichts (Umriss, Punktring) |
-| `tests/test_parks_lua.py`, `tests/test_diagnostic_lua.py`, `tests/test_probe_lua.py`, `tests/test_qa_lua.py`, `tests/test_live_lua.py` | übrige Module, Version, QA |
+| `tests/test_parks_lua.py`, `tests/test_release_lua.py`, `tests/test_diagnostic_lua.py`, `tests/test_probe_lua.py`, `tests/test_qa_lua.py`, `tests/test_live_lua.py` | übrige Module, Version, QA |
 | `tests/test_native_outbox.py` | DLL-Warteschlange (C++) |
 | `tests/test_native_report.py`, `tests/test_native_crash_note.py` | Problembericht ersetzt jeden Namen aus den Logs; Absturz-Notiz mit Adresse und Aufrufweg (C++, `tests/native/`) |
 | `tests/test_alpha.py`, `tests/test_coop.py`, `tests/test_collaboration.py`, `tests/test_doctor.py`, `tests/test_model.py` | Legacy-Python |

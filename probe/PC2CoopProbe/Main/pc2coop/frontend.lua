@@ -45,6 +45,9 @@ function Frontend.Shutdown()
     global.pcall(state.ui.Shutdown)
     global.pcall(state.ui.SetCanHost, true)
     global.pcall(state.ui.SetFrontend, nil)
+    -- The menu's park load/save manager holds the save tokens of the park list and their
+    -- preview images (Session.Release).
+    global.pcall(state.session.Release)
     state = nil
 end
 

@@ -86,7 +86,8 @@ Werkzeuge für Entwickler und automatische Tests. Arbeitsweise: `docs/developmen
   warten (TryAcquire), Adressen relativ zu Spiel-EXE oder DLL. Seit 2.3.1 zusätzlich
   `|access=read|write|execute@0x…` (Zugriffsfehler) und `|stack=<Modul>+0x…<…` (bis 13 Rücksprünge
   über die x64-Unwind-Daten, Modulname aus dem Export-Verzeichnis, ohne Loader-Lock), damit der
-  Absturz beim Beenden zeigt, welche Module beteiligt sind (DEVLOG 2026-11-25).
+  Absturz beim Beenden zeigt, welche Module beteiligt sind (DEVLOG 2026-11-25; damit gefunden und
+  in 2.3.1 behoben).
 - **Besonderheiten:** „first-chance“: Das Spiel kann eine solche Ausnahme noch selbst
   behandeln; erst die letzte Zeile vor dem Ende des Logs zählt. Der Befehlskanal schreibt
   `net-stage:command` nur noch dreimal. Tests: `tests/test_diagnosis_lua.py`,

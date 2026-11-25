@@ -183,6 +183,11 @@ function Menu.Toggle()
     if not ok then emit("menu:error|" .. global.tostring(failure)) end
 end
 
-function Menu.Shutdown() hide() end
+-- The environment holds every manager of the park; kept here it outlived the park (see
+-- Session.Release). Menu.Init brings the next one.
+function Menu.Shutdown()
+    hide()
+    environment = nil
+end
 
 return Menu

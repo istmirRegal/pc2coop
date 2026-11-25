@@ -13,12 +13,22 @@ public static class PC2Input {
     [DllImport("user32.dll")] public static extern void keybd_event(byte v, byte s, uint f, UIntPtr e);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 }
 '@
 [PC2Input]::SetProcessDPIAware() | Out-Null
 $process = Get-Process -Id $ProcessId -ErrorAction Stop
 [PC2Input]::SetForegroundWindow($process.MainWindowHandle) | Out-Null
 Start-Sleep -Milliseconds 300
+# Windows may refuse to bring the game to the front (someone is using another window). Input
+# then lands in whatever window is there - so nothing is sent unless the game is in front.
+$front = 0
+[PC2Input]::GetWindowThreadProcessId([PC2Input]::GetForegroundWindow(), [ref]$front) | Out-Null
+if ($front -ne $ProcessId) {
+    Write-Output "refused: the game is not the foreground window (process $front is)"
+    exit 2
+}
 switch ($Action) {
     'move'   { [PC2Input]::SetCursorPos($X, $Y) | Out-Null }
     'click'  { [PC2Input]::SetCursorPos($X, $Y) | Out-Null; Start-Sleep -Milliseconds 250

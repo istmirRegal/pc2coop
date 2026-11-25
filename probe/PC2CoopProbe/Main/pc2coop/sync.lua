@@ -1033,6 +1033,7 @@ function Sync.Stop()
     localToGlobal, globalToLocal, revision, known, scaleHint, lastSeq, wrapped = {}, {}, {}, {}, {}, 0, false
     heldParts, remoteLocked, lastHold, activityText = {}, {}, "", nil
     shared.undoGuard = nil
+    shared.dlcRefused = nil   -- this instance's callback; it would keep it alive after the park
     Replay.Stop()
     Rides.Stop()
     emit("sync:not-ready")

@@ -67,6 +67,10 @@ läuft daneben, kein Server, kein Port.
 6. Keine Erweiterung von Einzelspieler-Funktionen; die Mod nutzt sie technisch für Multiplayer (ADR-014).
 7. Ein Spiel baut nie ein Fahrgeschäft aus einem DLC, das es nicht besitzt (ADR-025) – auch nicht mit
    „Alle Inhalte erlauben“.
+8. Nichts vom Spiel überlebt das Ende eines Parks oder des Hauptmenüs in der Mod (Manager,
+   Environment, Token, Rückrufe in `shared`), und unser Gameface-Paket wird beim Beenden gelöst.
+   Was Lua erst beim Schließen aufräumt, trifft abgebaute Systeme des Spiels: der Absturz beim
+   Beenden bis 2.3.1 (`Session.Release`, `LuaDB.Init`, DEVLOG 2026-11-25).
 
 Weiter: `docs/architecture/DATA_FLOW.md` (Wege einer Änderung), `docs/architecture/NETWORKING.md`
 (alle Nachrichten), `docs/architecture/CODE_STRUCTURE.md` (Dateien und Funktionen),

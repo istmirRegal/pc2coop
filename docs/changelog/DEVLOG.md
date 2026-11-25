@@ -3,7 +3,7 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
-## 2026-11-25 – 2.3.1: Namen im Problembericht, Absturz beim Beenden (GitHub-Issue #2)
+## 2026-11-25 – 2.3.1: Namen im Problembericht, Absturz beim Beenden behoben (GitHub-Issue #2)
 
 - Issue #2, zweiter Kommentar: Im Bericht des Hosts stand der Name des Mitspielers 79-mal
   (`session:content-refused|256|<Name>`, `session:feed|<Name> hat … gelöscht`). Ursache: `Session.Report`
@@ -12,13 +12,38 @@ Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
   (`Session._Saw`), die DLL lernt Namen aus `player`, `member` und `net-ready` in allen drei Logs
   (ganze Dateien, nicht nur Anfang und Ende). Testkopie: Bericht mit erfundenem, schon gegangenem
   Gast – 0 Namen, 0 Steam-IDs übrig. Restrisiko: Namen unter 3 Zeichen werden nie ersetzt (wie bisher).
-- Absturz beim Beenden kommt weiter (Eigner, Testkopie): bei allen drei geloggten Beenden seit
-  2.2.0 (22., 24., 25.11.), aus dem Park und aus dem Hauptmenü, dieselben zwei Zugriffsfehler
-  `game+0x190D433` und `game+0x1785FF`, ohne `dll:detach` – die gepinnte DLL war noch geladen. Die
-  Erklärung aus 2.2.0 (FreeLibrary) war also nicht (allein) die Ursache. Die Absturz-Notiz schreibt
-  jetzt Zugriffsadresse und Aufrufweg mit Modulnamen. Beenden ohne Maus geht nicht: `api.game` hat
-  nur `RequestTransition`/`RequestReturnToStart`, die Rückfrage „beenden?“ ist eine eigene
-  Gameface-Ansicht (Frontend: `Engine.sendEvent('Exit_Game')`).
+- Absturz beim Beenden (Eigner seit 2.2.0, Testkopie): zwei Stellen, beide von der Mod. Die
+  Abbilder des Absturzmelders (`%TEMP%\Frontier Developments\Planet Coaster 2\CrashDumps`, auch die
+  des Eigners) zeigen seit 17.11. dieselben zwei: meist `game+0x190D433` (Lesen 0x1F0, danach
+  `game+0x1785FF` im Absturzbehandler des Spiels), sonst `game+0x14FF2C2` (Lesen 0x10, Job-Faser).
+  Stelle 2 kam immer dann, wenn Stelle 1 ausblieb (minimaler Build, umhüllte API, nach Fix 1).
+  Ohne Mods aus dem Hauptmenü beendet: sauber.
+  - **Stelle 1:** `game+0x776DB20` ist der `__gc` eines Lua-Objekts, das ein C++-Objekt freigibt;
+    dessen Destruktor (Klasse „MetaThumb“, Vorschaubild eines Speicherstands, Konstruktor bei
+    `game+0x190D34F`) meldet sich beim Speichersystem ab (Global `game+0x3388780`, beim Beenden 0).
+    Lua räumte beim Schließen ein Speicherstand-Token auf. Gehalten über `shared` (hängt bis zum
+    Beenden am `api`-Table): `onTime`, `onNotification`, `lackingDlc` der Park-Sitzung wurden nie
+    entfernt und hielten die Sitzung mit ihrem `manager` (ParkLoadSaveManager, `cLastActiveParkSaveToken`).
+    Neu: `Session.Release` (Park-Ende in `Manager.Shutdown`, Menü-Ende in `Frontend.Shutdown`)
+    entfernt nur die eigenen Rückrufe und den Manager; `Sync.Stop` räumt `shared.dlcRefused`,
+    `Menu.Shutdown` das Environment, `Manager.Shutdown` `shared.hud`. `parks.lua` merkt sich
+    `api.save.GetSaveIdentifier` (eine Zahl) statt Token, `Parks.Load` sucht das Token neu
+    (`Parks._Find`; Testkopie: 1 Park gelistet, 1 wiedergefunden). Nicht die Ursache: Sichten-Liste,
+    DataStore-Kontext, Replay-Hüllen, Garbage-Collection, `shared.hud` allein (je ein Lauf).
+  - **Stelle 2:** Beim Beenden baut eine Registry mit Namensschlüsseln (Global `game+0x3398900`,
+    `game+0xE6E3730` → `game+0x5DC3C0`) ab und meldet jeden Eintrag bei der String-Tabelle
+    (Global `game+0x33AB148`, schon 0) ab. Unser Gameface-Paket „PC2CoopUI“ blieb eingebunden; das Spiel
+    löst seine eigenen in `GameScript.Shutdown`. Von Hand vor dem Beenden gelöst: sauber. Neu:
+    `LuaDB.Init` hüllt `api.ui2.UnmapResources` und löst unseres vor „UserInterfaceEssentials“
+    (`ui-unmapped|true`). Ein Haken auf `Shutdown` von `game.gamescript` wird nie erreicht.
+  - Testkopie mit beiden Korrekturen: Beenden aus dem Hauptmenü und aus dem Park ohne Absturz
+    (`dll:detach|process-exit`, kein Abbild). Auf dem PC des Eigners noch nicht geprüft.
+  - Werkzeuge (nur Scratchpad, nichts im Repo): Abbilder lesen, `dumpbin /DISASM`, Speicher der
+    Testkopie lesen (ACSE-Hüllen der API → C-Funktion). Die Absturz-Notiz schreibt jetzt
+    Zugriffsadresse und Aufrufweg mit Modulnamen. `-loadpark` lädt in der Release-Version keinen Park.
+  - `tools/game_input.ps1` sendet nichts mehr, wenn das Spiel nicht im Vordergrund ist: Windows holt
+    es nicht immer nach vorne, ein Klick landete so in einem anderen Fenster. Der erste Klick nach
+    dem Holen wird vom Spiel oft nicht angenommen.
 - Testkopie, Stand 85ace36 geprüft: Fahrgeschäft mit Token-Abfrage für ein anderes dazwischen →
   Aufzeichnung mit `CreateFlatRideEditToken` und `AddFlatRide`, `replay-last` baut die Kopie
   (Stationen 2 → 3). Ride-Fenster (`RideUIUtils.ChangeRideStatus`): testing/open/closed senden

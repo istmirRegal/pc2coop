@@ -32,8 +32,10 @@ Besuchen und Markierungen nach dem Test des Eigners.
 - **Problembericht ohne Namen:** War ein Mitspieler schon gegangen, blieb sein Steam-Name im
   Bericht stehen. Jetzt werden alle Spieler ersetzt, die in den Logs vorkommen – auch aus
   früheren Spielstarts.
-- **Absturz beim Beenden:** Die Absturzmeldung beim Beenden kommt leider noch. Das Log schreibt
-  jetzt mit, wo genau es passiert; ein Problembericht danach hilft beim Finden.
+- **Kein Absturz mehr beim Beenden:** Die Absturzmeldung von Frontier beim Beenden kam von
+  PC2Coop. Die Mod hielt einen Spielstand und ihr Oberflächen-Paket bis zuletzt fest; das Spiel
+  hatte die zugehörigen Teile dann schon abgebaut. Jetzt lässt sie beides vorher los – beim
+  Beenden aus dem Park und aus dem Hauptmenü.
 
 ## 2.3.0 – 2026-11-22
 

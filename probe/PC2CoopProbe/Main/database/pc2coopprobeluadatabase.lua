@@ -5,6 +5,7 @@ local LuaDB = {}
 local probeVersion = "2.3.1"
 local diagnostic
 local viewHookResult = "not-run"
+local unmapHookResult = "not-run"
 
 function LuaDB.AddLuaManagers(add)
     add("Environments.CPTEnvironment", {["Managers.PC2CoopQA"]={}})
@@ -98,6 +99,28 @@ function LuaDB.Init()
     -- Mount the mod's Gameface package (UI files) before any game view loads.
     if api and api.ui2 and global.type(api.ui2.MapResources) == "function" then
         global.pcall(api.ui2.MapResources, "PC2CoopUI")
+        -- The game unmaps its own Gameface packages when it quits (GameScript.Shutdown, the only
+        -- caller of UnmapResources; "UserInterfaceEssentials" first). Ours stayed mapped, and its
+        -- entry was released after the engine's string table was gone: the crash on quitting at
+        -- game+0x14FF2C2 (read of 0x10; DEVLOG 2026-11-25; unmapped by hand, the game quit
+        -- cleanly). So ours is unmapped right before the game's first one. A hook on
+        -- GameScript.Shutdown itself is not reached: the game does not call it through the module.
+        unmapHookResult = global.select(2, global.pcall(function()
+            if global.rawget(api.ui2, "__pc2coopUnmap") then return "present" end
+            local unmap = api.ui2.UnmapResources
+            if global.type(unmap) ~= "function" then return "no-unmap" end
+            global.rawset(api.ui2, "__pc2coopUnmap", true)
+            local done = false
+            global.rawset(api.ui2, "UnmapResources", function(name, ...)
+                if not done and name == "UserInterfaceEssentials" then
+                    done = true
+                    local ok = global.pcall(unmap, "PC2CoopUI")
+                    trace("ui-unmapped|" .. global.tostring(ok))
+                end
+                return unmap(name, ...)
+            end)
+            return "installed"
+        end))
         -- Remember every Gameface view the game creates (HUD, FrontEnd, ...), so the co-op
         -- layer inside them can be reached with view events.
         viewHookResult = global.select(2, global.pcall(function()
@@ -139,6 +162,7 @@ function LuaDB.Init()
     end
     trace("diagnostic=" .. (diagnostic and diagnostic.reason or "unavailable"))
     trace("ui-view-hook=" .. global.tostring(viewHookResult))
+    trace("ui-unmap-hook=" .. global.tostring(unmapHookResult))
     if diagnostic and diagnostic.ready then
         local ok,failure=global.pcall(function()
             local qa=global.require("pc2coop.qa")
