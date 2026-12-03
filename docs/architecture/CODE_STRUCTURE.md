@@ -46,6 +46,7 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 | `board.lua` | 160 | Brett-Daten (Gebiete, Aufgaben, Kommentare, Treffpunkte, Vorschläge) | `Board.Add`, `Board.Set`, `Board.Remove`, `Board.Apply`, `Board.Lines`, `Board.Tally` |
 | `menu.lua` | 190 | F8-Entwicklerdialog (Spiel-Dialog) | `Menu.Init`, `Menu.Toggle`, `Menu.FranchiseInfo`, `Menu.Shutdown` |
 | `frontend.lua` | 50 | Sitzung im Hauptmenü ohne Park | `Frontend.Tick`, `Frontend.Session`, `Frontend.Shutdown` |
+| `state.lua` | 210 | Zustandsbild des Hosts (S4, FEAT-088): lesen, als `st`/`rs` senden, prüfen, angleichen | `State.Read`, `State.Lines`, `State.ParseHead`, `State.ParseRides`, `State.RideSteps`, `State.Apply`, `State.QuietBreakdowns` |
 | `crew.lua` | 280 | Personal und Maskottchen für alle (FEAT-083) | `Crew.Receive`, `Crew.Tick`, `Crew.LocalLine`, `Crew.HookPlacement`, `Crew.HookFire` |
 | `parks.lua` | 90 | Parkliste (Kennungen, keine Token), Park laden/neu | `Parks.List`, `Parks.Load`, `Parks.New` |
 | `diagnostic.lua` | 80 | DLL laden, Log, Netz-Befehle | `Diagnostic.Init`, `Diagnostic.Write`, `Diagnostic.NetCommand`, `Diagnostic.NetPoll`, `Diagnostic.HasNet` |
@@ -82,6 +83,7 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 | `tests/test_join_security_lua.py` | Beitritt, Freigabe, Ablehnung |
 | `tests/test_sync_lua.py`, `tests/test_editor_sync_lua.py`, `tests/test_capture_lua.py` | Szenerie-Sync, Replay, Erfassung |
 | `tests/test_rides_lua.py` | Bahnen |
+| `tests/test_state_lua.py` | Zustandsbild (FEAT-088) gegen eine nachgebaute Fahrgeschäft-API |
 | `tests/test_dlc_lua.py` | DLC von Fahrgeschäften, Platzier-Modi wie im Spiel (ADR-025) |
 | `tests/test_visitor_lua.py`, `tests/test_figure_lua.py`, `tests/test_shop_lua.py` | Besucher-Modus |
 | `tests/test_presence_extras_lua.py`, `tests/test_coop_play_lua.py` | Anwesenheit, Team-Funktionen |

@@ -45,6 +45,7 @@ local blueprintAt = -100000 -- frame of the last local blueprint placement
 local SCAN_FRAMES = 45
 local KEEP_FILES = 40
 local kept = {}            -- ride -> true: stays here only (a DLC another player lacks), said once
+local sentAt = {}          -- key -> frame this game last sent a ride under it (S2 for rides)
 
 local function apis() return global.api.world.GetWorldAPIs() end
 
@@ -223,6 +224,38 @@ function Rides.Install()
 end
 
 -- Another player holds the ride: the editor is closed without sending anything.
+-- S2 for rides (2.4.0, Session._RideFix): the host sends one of its rides again, for a player
+-- that lacks it. Old key "-" (the player has none there); a water slide goes with its whole
+-- platform, which swaps the player's. Returns the key it goes out under, or nil.
+function Rides.Resend(key)
+    local x, y, z = global.string.match(key or "", "^F(%-?%d+)_(%-?%d+)_(%-?%d+)$")
+    if not x then return nil end
+    x, y, z = global.tonumber(x), global.tonumber(y), global.tonumber(z)
+    for _, s in global.ipairs(stations()) do
+        local ok, ride = global.pcall(function() return apis().ridestation:GetRideEntityIDFromStationEntityID(s) end)
+        local k = ok and ride and keyOf(ride)
+        local a, b, c = global.string.match(k or "", "^F(%-?%d+)_(%-?%d+)_(%-?%d+)$")
+        if a and global.math.abs(a - x) <= 1 and global.math.abs(b - y) <= 1 and global.math.abs(c - z) <= 1 then
+            if editing[ride] then return nil end
+            local platform = platformOf(ride)
+            if platform then
+                local pk = keyOf(platform)
+                if not pk then return nil end
+                queue(platform, pk)
+                return pk
+            end
+            queue(ride, "-", not isTracked(ride))
+            return k
+        end
+    end
+    return nil
+end
+
+-- Something of this game's own is being saved or sent right now.
+function Rides.Busy() return job ~= nil or #jobs > 0 end
+-- This game sent a ride under this key within the last `window` frames.
+function Rides.SentLately(key, window) return sentAt[key] ~= nil and frames - sentAt[key] < window end
+
 function Rides.Abandon()
     for ride in global.pairs(editing) do editing[ride] = nil end
 end
@@ -270,6 +303,7 @@ local function send(j)
     ready[file] = true
     remember(file)
     if known and not j.flat then known[j.ride] = state end
+    sentAt[key] = frames
     emit("sync:ride|" .. j.old .. "|" .. key .. "|" .. file .. (need > 0 and global.string.format("|%.0f", need) or ""))
 end
 

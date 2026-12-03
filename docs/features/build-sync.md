@@ -325,6 +325,48 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   P234 nach innen) – deshalb `Sync.IsFenced` beim Mitspieler und `outside` vom Host. Mit zwei
   PCs ungeprüft.
 
+### FEAT-088 – Zustandsbild vom Host (Pause, Park offen, Pannen, Status)
+- **Status:** Implemented · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-085
+- **Funktion:** Alle 2 s schickt der Host ein Bild seines laufenden Parks: Pause und Tempo, ob
+  der Park offen ist, und für jedes Fahrgeschäft Status (offen, zu, Test), Panne und Zustand.
+  Das Spiel des Mitspielers gleicht an, was abweicht: Panne beim Host → hier auch; repariert
+  der Mechaniker des Hosts → hier repariert. Was der Spieler gerade selbst geändert hat, wartet,
+  bis der Host es hat. Park öffnen und schließen geht seit 2.4.0 auch an alle (Replay).
+- **Technik:** `state.lua`: `State.Read`, `State.Lines` (`st`, `rs`), `State.ParseHead`,
+  `State.ParseRides`, `State.RideSteps`, `State.Apply`, `State.QuietBreakdowns`, `State.Find`.
+  Spielaufrufe: `rides:GetAllRides/IsOpen/IsTesting/GetStationsForRide`,
+  `ridestation:IsBrokenDown/GetMaintenanceLevel/RequestBreakdown/SetMaintenanceLevel`,
+  `attractions:Open/Close/TestAttraction` und `park:SetParkOpenForGuests` über `Replay.Raw` (das
+  Original, nicht als Änderung des Spielers erfasst). `session.lua`: `Session._StateTick`,
+  `Session._OnState`, `Session._OnRides`, `Session._NoteCommand`, `Session._HeldBack`
+  (`Session.STATE_HOLD` 240 Frames), `Session._StateStep`; Pannen nicht öfter als alle
+  `State.BREAK_AGAIN` Frames neu. Uhrzeit und Gäste werden nur gemessen (`sync-health`).
+- **Besonderheiten:** In der Testkopie (Teetassen, 2026-12-03) jeder Aufruf einzeln geprüft:
+  Panne → kaputt, `SetMaintenanceLevel` → repariert und wieder im alten Status, Test über das
+  Original ohne `K`-Zeile, Park zu/auf, Pause. Ein Lesen über `attractions:IsOpen` und Nachbarn
+  ließ die Testkopie abstürzen – solche Aufrufe nutzt die Mod nicht. Mit Pannen aus in der
+  Sandbox wirkt `RequestBreakdown` nicht, Ausschalten repariert alles; daher Häufigkeit 0.
+  Bahnen mit mehreren Stationen (Achterbahnen) ungeprüft, nur Teetassen.
+
+### FEAT-089 – Abgleich von Fahrgeschäften und Personal
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088, FEAT-083
+- **Funktion:** Fehlt einem Mitspieler ein Fahrgeschäft des Hosts acht Zustandsbilder lang
+  (16 s), schickt der Host es ihm noch einmal als Bauplan – nur ihm. Hat ein Mitspieler eins,
+  das der Host nicht hat, wird es überall entfernt. Personal: alle 30 s listet der Host seine
+  Mitglieder; wer bei beiden war und beim Host fehlt (gekündigt, entlassen), wird beim
+  Mitspieler entlassen; eine Einstellung dieser Sitzung, die beim Mitspieler fehlt, kommt noch
+  einmal. Nie für das, was der Spieler gerade baut, einstellt oder schickt.
+- **Technik:** `Session._RideCompare`, `Session._RideFix` (`ridefix`), `Rides.Resend` (Bauplan mit
+  altem Schlüssel `-`, Wasserrutschen mit ihrer Plattform), `Rides.Busy`, `Rides.SentLately`,
+  das Ziel gilt zehn Minuten (an alle bekämen andere ein zweites); `Session._CrewTick`
+  (`crew`), `Session._OnCrew`, `Session._CrewCompare`, `Session._CrewFix` (`crewfix`),
+  `Crew.All`, `Crew.FireHere`, `Crew.Position`, `Session._staffPrefab`. Höchstens zwei Versuche je
+  Fahrgeschäft bzw. Mitglied.
+- **Besonderheiten:** Testkopie: Bild geht alle 2 s raus, `Rides.Resend` speichert die Teetassen
+  und schickt sie (wartet, solange eine Editor-Vorschau offen ist), Mechaniker anheuern, Position,
+  entlassen. Mit zwei PCs ungeprüft. Mitglieder, die nur ein Spiel je hatte (z. B. was das Spiel
+  selbst erzeugt), bleiben unberührt.
+
 ### FEAT-087 – Sync-Gesundheit und Fehler der Mitspieler im Host-Log
 - **Status:** Implemented · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-222
 - **Funktion:** Jede Minute schreiben Host und Mitspieler eine Zeile, was der Abgleich getan hat.

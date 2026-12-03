@@ -123,3 +123,17 @@ was auf zwei PCs gleich gerechnet werden muss, bleibt unter 2^24 (siehe FEAT-086
 
 Noch nicht in Phase A: Größe und Aussehen in der Prüfsumme; Neuladen nach einer hängenden
 Verbindung (`selfStalled`, `resync` vom Host) – das könnte S2 künftig ersetzen.
+
+## 8. Stand Phase B (2026-12-03)
+
+| Teil | Gebaut | Geprüft |
+|---|---|---|
+| S4 Zustandsbild | FEAT-088: `st`/`rs` alle 2 s – Pause, Tempo, Park offen, je Fahrgeschäft Status, Panne, Zustand; Uhrzeit und Gäste gemessen | Unit-Tests; Testkopie: jeder Aufruf an Teetassen, Bild geht raus |
+| S2 Fahrgeschäfte | FEAT-089: fehlt/zu viel nach 16 s → Host schickt seins nur dem Spieler oder entfernt es | Unit-Tests; Testkopie: Bauplan wird neu gespeichert und gesendet |
+| S2 Personal | FEAT-089: `crew` alle 30 s, entlassen/neu schicken | Unit-Tests; Testkopie: anheuern, Position, entlassen |
+| Wiederverbinden | FEAT-049: „geladen“ wiederholen, Hallo nach 10 s Stille | Fuzz-Test (gutes Netz, schlechtes WLAN, Ausfälle) |
+
+Offen für Phase C: Feuerwerk und Shows (Aufrufe `sequence:PlayTriggerSequence` gefunden, nicht
+geprüft), Uhrzeit angleichen (nur gemessen), Gästezahl (nur gemessen), Läden und Pools im Bild
+(heute nur über Ereignisse), Gelände und Wasser in den Prüfsummen. Achterbahn live im
+Streckeneditor bleibt Phase D.

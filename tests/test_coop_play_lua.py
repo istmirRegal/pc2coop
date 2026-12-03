@@ -341,6 +341,138 @@ class CoopPlayTests(unittest.TestCase):
         self.assertEqual(len(self.sam_logs('session:sum-fix|g1')), 2)
         self.assertEqual(self.sam_logs('session:sum-ignored|'), ['session:sum-ignored|g1'])
 
+    # S4: the host's live state as a picture every 2 s; players change what differs.
+    STATE = '''
+    picture = {paused = false, speed = 1, open = true, hour = 8, day = 1, guests = 40, rides = {}}
+    session._State.Read = function() return picture end
+    session._State.Rides = function() return picture.rides end
+    applied = {}
+    session._State.Apply = function(step) applied[#applied+1] = step[1] .. ":" .. tostring(step[2]); return true end
+    '''
+
+    def pictures(self, host_rides, sam_rides):
+        for sid, rides in (('100', host_rides), ('300', sam_rides)):
+            self.peers[sid].lua.execute(self.STATE)
+            for key, (status, broken, condition) in rides.items():
+                self.peers[sid].lua.execute(f'picture.rides["{key}"] = {{status = "{status}", broken = {str(broken).lower()}, '
+                                            f'condition = {condition}, entity = 10, stations = {{10}}}}')
+
+    def state_round(self):
+        # Every game runs its frames: the player's own changes wait 240 of them.
+        for sid in ('100', '300'):
+            self.peers[sid].lua.execute('for i = 1, 120 do session.Tick() end')
+        self.pump(4)
+
+    def applied(self, sid='300'):
+        out = list(self.peers[sid].lua.eval('applied').values())
+        self.peers[sid].lua.execute('applied = {}')
+        return out
+
+    def test_a_breakdown_at_the_host_and_its_repair_reach_the_player(self):
+        self.pictures({'F50_0_100': ('c', True, 60)}, {'F50_0_100': ('o', False, 100)})
+        self.state_round()
+        self.assertEqual(self.applied(), ['break:F50_0_100'])
+        self.assertIn('session:state-fix|break|F50_0_100|ok', self.sam_logs('session:state-fix|'))
+        self.peers['300'].lua.execute('picture.rides.F50_0_100.broken = true; picture.rides.F50_0_100.status = "c"')
+        self.peers['100'].lua.execute('picture.rides.F50_0_100 = {status = "o", broken = false, condition = 100}')
+        self.state_round()
+        self.assertEqual(self.applied(), ['repair:F50_0_100'])
+
+    def test_pause_and_park_opening_follow_the_host_but_not_against_the_players_own_click(self):
+        self.pictures({}, {})
+        self.peers['100'].lua.execute('picture.paused = true; picture.open = false')
+        self.state_round()
+        self.assertEqual(self.applied(), ['time:true', 'park:false'])
+        # Sam paused himself just now: the host has not got it yet, the picture waits.
+        self.peers['300'].lua.execute('session._LocalTime(false, 2)')
+        self.state_round()
+        self.assertEqual(self.applied(), ['park:false'])
+        for _ in range(3):
+            self.state_round()
+        self.assertIn('time:true', self.applied())
+
+    def test_a_ride_status_the_player_just_changed_is_not_turned_back(self):
+        self.pictures({'F50_0_100': ('c', False, 100)}, {'F50_0_100': ('o', False, 100)})
+        self.peers['300'].local_change('sync:cmd|!attractions.OpenAttraction(eF50_0_100)')
+        self.state_round()
+        self.assertEqual(self.applied(), [])
+        for _ in range(3):
+            self.state_round()
+        self.assertIn('status:F50_0_100', self.applied())
+
+    def test_the_players_health_line_shows_the_hosts_clock_and_guests(self):
+        self.pictures({}, {})
+        self.peers['300'].lua.execute('picture.hour, picture.guests = 7, 12')
+        self.state_round()
+        line = self.peers['300'].lua.eval('session._HealthLine()')
+        self.assertIn('|state=0|clock=8/7|guests=40/12|', line)
+
+    # S2 for rides: a ride one game lacks is sent again to that player only, one only the
+    # player has goes everywhere when the host has none there.
+    def ride_pictures(self, host_keys, sam_keys):
+        self.pictures({k: ('o', False, 100) for k in host_keys}, {k: ('o', False, 100) for k in sam_keys})
+        self.peers['300'].lua.execute('function sync.Settled() return true end')
+        self.peers['100'].lua.execute('resent = {}; require("pc2coop.rides").Resend = function(key) resent[#resent+1] = key; return key end')
+
+    def test_a_ride_the_player_lacks_is_sent_to_that_player_only(self):
+        self.ride_pictures(['F50_0_100', 'F90_0_100'], ['F50_0_100'])
+        for _ in range(3):
+            self.state_round()
+        self.assertEqual(self.sam_logs('session:ride-fix|'), [], 'a blueprint may still be on its way')
+        for _ in range(6):
+            self.state_round()
+        self.assertEqual(self.sam_logs('session:ride-fix|')[:1], ['session:ride-fix|F90_0_100|missing'])
+        self.assertEqual(list(self.peers['100'].lua.eval('resent').values()), ['F90_0_100'])
+        alex, sam = len(self.peers['200'].ops()), len(self.peers['300'].ops())
+        self.peers['100'].local_change('sync:ride|-|F90_0_100|pc2coop-ride-100-1.blueprint')
+        self.pump(4)
+        self.assertTrue(any(op.endswith('|-|F90_0_100|pc2coop-ride-100-1.blueprint') for op in self.peers['300'].ops()[sam:]))
+        self.assertEqual(self.peers['200'].ops()[alex:], [], 'Alex has it: a second copy would stand there')
+
+    def test_a_ride_only_the_player_has_is_removed_everywhere(self):
+        self.ride_pictures(['F50_0_100'], ['F50_0_100', 'F70_0_100'])
+        self.peers['100'].lua.execute('for i = 1, 3600 do session.Tick() end')   # no ride from anyone for a minute
+        for _ in range(8):
+            self.state_round()
+        fixes = self.sam_logs('session:ride-fix|')
+        self.assertTrue(1 <= len(fixes) <= 2 and set(fixes) == {'session:ride-fix|F70_0_100|extra'}, fixes)
+        for sid in ('200', '300'):
+            self.assertTrue(any(op.endswith('|F70_0_100|-|-') for op in self.peers[sid].ops()), self.peers[sid].ops()[-3:])
+
+    # S2 for staff: every 30 s the host lists its members.
+    CREW = '''
+    local Crew = require("pc2coop.crew")
+    members, fired = {}, {}
+    Crew.All = function() local o = {} for e in pairs(members) do o[#o+1] = e end table.sort(o) return o end
+    Crew.Ref = function(e) return members[e].ref, members[e].raw end
+    Crew.Find = function(ref, raw) for e, m in pairs(members) do if m.ref == ref or (raw and raw ~= "" and m.raw == raw) then return e end end end
+    Crew.FireHere = function(e) members[e] = nil; fired[#fired+1] = e; return true end
+    Crew.Position = function(e) return 1, 2, 3 end
+    Crew.Pending = function() return 0 end
+    function sync.Settled() return true end
+    '''
+
+    def crew_round(self):
+        for sid in ('100', '300'):
+            self.peers[sid].lua.execute('for i = 1, 1800 do session.Tick() end')
+        self.pump(8)
+
+    def test_staff_the_host_no_longer_has_goes_and_a_lost_hire_comes_again(self):
+        for sid in ('100', '300'):
+            self.peers[sid].lua.execute(self.CREW)
+        self.peers['100'].lua.execute('members = {[1] = {ref = "w100-7", raw = "Max"}, [2] = {ref = "n:Old Bob", raw = "Old Bob"}, [3] = {ref = "n:Gus", raw = "Gus"}}; session._staffPrefab["w100-7"] = "Mechanic"')
+        self.peers['300'].lua.execute('members = {[5] = {ref = "n:Old Bob", raw = "Old Bob"}, [6] = {ref = "n:Gus", raw = "Gus"}, [7] = {ref = "n:Own Ed", raw = "Own Ed"}}')
+        self.crew_round()
+        self.peers['100'].lua.execute('members[3] = nil')    # Gus quit at the host
+        before = len(self.peers['300'].ops())
+        self.crew_round()
+        self.assertEqual(self.sam_logs('session:crew-fix|ask|'), ['session:crew-fix|ask|w100-7'])
+        self.assertTrue(any(op.startswith('W|') and '|w100-7|Mechanic|1|2|3' in op for op in self.peers['300'].ops()[before:]))
+        self.assertEqual(list(self.peers['300'].lua.eval('fired').values()), [], 'once may be a change on its way')
+        self.crew_round()
+        self.assertEqual(list(self.peers['300'].lua.eval('fired').values()), [6])
+        self.assertIn(7, list(self.peers['300'].lua.eval('members').keys()), 'a member only this game ever had is left alone')
+
     def test_park_numbers_and_notifications_come_from_the_host(self):
         self.host_ticks(40)
         park = self.peers['300'].lua.eval('session.View().park')

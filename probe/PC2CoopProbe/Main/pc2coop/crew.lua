@@ -223,6 +223,34 @@ end
 
 function Crew.Pending() return #queue + (current and 1 or 0) end
 
+-- Every member of this game (2.4.0, the session's staff check).
+function Crew.All()
+    local out = {}
+    local ok, all = global.pcall(function() return apis().staff:GetAllStaffEntities() end)
+    if ok and global.type(all) == "table" then
+        for _, entity in global.ipairs(all) do if isMember(entity) then out[#out+1] = entity end end
+    end
+    return out
+end
+
+-- Fires a member of this game only (the host has it no more); no line goes out.
+function Crew.FireHere(entity)
+    if not isMember(entity) then return false end
+    local ok = global.pcall(function() apis().staff:FireStaffMember(entity) end)
+    return ok
+end
+
+-- Where a member is now (for sending its hire again).
+function Crew.Position(entity)
+    if not isMember(entity) then return nil end
+    local ok, x, y, z = global.pcall(function()
+        local p = global.api.transform.CalculateWorldTransform(entity):GetPos()
+        return p:GetX(), p:GetY(), p:GetZ()
+    end)
+    if ok and number(x) and number(y) and number(z) then return x, y, z end
+    return nil
+end
+
 function Crew.Init(logger) emit = logger or emit end
 
 -- Park end: ids belong to this park.

@@ -3,6 +3,26 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-03 – 2.4.0: Sync-Grundlage Phase B (Zustandsbild, Fahrgeschäfte, Personal)
+
+- Forschung in der Testkopie: Lua-API-Listen (`package.loaded["game::luascript::api::…"]`),
+  Teetassen per Platzier-Modus gesetzt (`_UpdateMoveObjectPosition` musste stillgelegt werden).
+  `attractions:IsOpen`/Nachbarn lesen ließ die Testkopie abstürzen (Absturz-Notiz `0xC0000005`);
+  einzeln geprüft sicher: `rides:IsOpen/IsTesting`, `ridestation:IsBrokenDown`,
+  `GetMaintenanceLevel`, `RequestBreakdown`, `SetMaintenanceLevel` (beendet eine Panne).
+  Pannen aus in der Sandbox → `RequestBreakdown` wirkungslos, Ausschalten repariert alles; daher
+  beim Mitspieler an mit Häufigkeit 0.
+- FEAT-088 (`state.lua`): Zustandsbild `st`/`rs` alle 2 s, Angleichen über die Originale aus
+  `Replay.Raw` (keine `K`-Zeile); Park öffnen/schließen neu im Replay.
+- FEAT-089: Fahrgeschäfte fehlend/zu viel (`ridefix`, `Rides.Resend`, nur an den Fragenden),
+  Personal (`crew`, `crewfix`, `Crew.All/FireHere/Position`).
+- FEAT-049: Der Fuzz-Test fand mit dem neuen Timing zwei alte Fehler beim Wiederverbinden
+  (verlorenes „geladen“, Spieler hängt in der Lobby, den der Host nicht mehr kennt) → behoben.
+  Fuzz-Test: Verzögerungen mit eigenem Zufallsstrom; nicht ruhig, solange der Host auf eine
+  Ladung wartet. Mod-Namen nur ASCII (Fuzz fand halbe UTF-8-Zeichen in der Spielerliste).
+- Testkopie: alle Aufrufe des Bildes an den Teetassen, Bild geht raus, Bauplan neu gesendet,
+  Mechaniker anheuern/Position/entlassen; kein Fehler im Log. Zwei PCs offen.
+
 ## 2026-12-03 – 2.4.0: Sync-Grundlage Phase A (Selbstheilung, Prüfsummen, Host-Log)
 
 - Auftrag des Eigners nach seiner Runde mit einem Freund: zuverlässig synchron, keine Abstürze,

@@ -173,13 +173,16 @@ end
 
 -- A guest's game shows the host's park: nothing breaks down here on its own and building
 -- costs nothing here (the host's park keeps the books). Only works in sandbox mode, which
--- is how a transferred park is opened.
+-- is how a transferred park is opened. Since 2.4.0 breakdowns stay on: switched off, the
+-- game repairs every ride at once, and the host's breakdowns are copied here (state.lua);
+-- breakdowns of this game's own come down to zero (State.QuietBreakdowns).
 function World.ApplyGuestProfile()
     return global.pcall(function()
         local environment = global.api.world.GetScript(global.api.world.GetActive()).tEnvironment
         local sandbox = environment:RequireInterface("Interfaces.ISandboxSettingsManager")
         local settings = sandbox:GetCurrentSandboxSettings()
-        settings.bEnabledBreakdowns = false
+        settings.bEnabledBreakdowns = true
+        settings.bEnableStaffQuiting = false
         settings.bEnabledServiceBadges = false
         settings.bEnabledLightningConsequences = false
         settings.bEnablePlayerCash = false

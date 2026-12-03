@@ -156,7 +156,8 @@ local IMMEDIATE_METHODS = {
     attractions = {OpenAttraction = {1}, CloseAttraction = {1}, TestAttraction = {1}},
     ridestation = {SetTicketPrice = {1}, SetSelectedTicketType = {1}, SetTicketCustomMinPrice = {1},
         SetTicketCustomMaxPrice = {1}, SetTicketCustomMinQueue = {1}, SetTicketCustomMaxQueue = {1}},
-    park = {SetNightLightState = {1}, SetParkName = {}, SetParkEntranceAdultTicketPrice = {}, SetParkEntrancePriceState = {},
+    -- 2.4.0 (S4): opening and closing the park (park options); the host's picture checks it too.
+    park = {SetNightLightState = {1}, SetParkName = {}, SetParkOpenForGuests = {}, SetParkEntranceAdultTicketPrice = {}, SetParkEntrancePriceState = {},
         SetFastPassTicketPrice = {}, SetFastPassTicketPriceState = {}, SetPoolPassPrice = {},
         SetPoolPassPriceState = {}, SetLightingStartProp = {}, SetLightingEndProp = {}},
     techtree = {PurchaseNode = {}},
@@ -524,6 +525,10 @@ function Replay.Init(logger, oursFunction, sender, toGid, fromGid, toUtility, fr
     gidToEntity = fromGid or gidToEntity
     utilityRef, resolveUtility = toUtility, fromUtility
 end
+
+-- The game's own function behind a recorded one ("attractions.OpenAttraction"), for calls
+-- that only make this game match the host (state.lua) and must not go out as the player's.
+function Replay.Raw(name) return raw[name] end
 
 function Replay.Install()
     if installed then return end

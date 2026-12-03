@@ -12,6 +12,14 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
   neu laden musst. „Nicht synchron“ erscheint erst, wenn das auch nach mehreren Versuchen nicht klappt.
 - **Abweichungen werden gesucht:** Alle 30 Sekunden vergleichen Host und Mitspieler die Szenerie
   Feld für Feld und gleichen an, was nicht passt – auch Dinge, die unterwegs verloren gingen.
+- **Pannen, Pause, Park offen – bei allen gleich:** Alle zwei Sekunden schickt der Host den
+  Zustand seines Parks. Bricht beim Host ein Fahrgeschäft zusammen, steht es bei allen still,
+  und wenn sein Mechaniker es repariert, läuft es überall wieder. Pause, Tempo, Park öffnen und
+  schließen sowie offen/zu/Testbetrieb jedes Fahrgeschäfts gleichen sich ebenso an.
+- **Fehlende Fahrgeschäfte und Personal kommen nach:** Fehlt dir ein Fahrgeschäft des Hosts,
+  schickt er es dir noch einmal; Personal, das beim Host gekündigt hat, geht auch bei dir.
+- **Nach einem Verbindungsabbruch wieder dabei:** Dein Spiel meldet sich selbst wieder beim
+  Host, statt in der Lobby hängen zu bleiben.
 - **Fehlersuche mit einem Log:** Fehler der Mitspieler und wie ihr letzter Spielstart endete
   landen im Log des Hosts (Steam-IDs ersetzt). Nach einer Runde reicht der Problembericht des Hosts.
 - **Kein Neuladen in Schleife mehr:** Bäume außerhalb der Parkgrenze werden nicht mehr abgeglichen.

@@ -44,6 +44,8 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `fix` | gid,gid,… (höchstens 48) | Stand dieser Objekte vom Host holen: Änderung ging hier nicht (S1) oder Prüfsumme weicht ab (S2), seit 2.4.0 | FEAT-085, FEAT-086 |
 | `cells` | runde, feld,feld,… (höchstens 16, Feld `x_z` in 64 m) | diese Felder weichen hier ab: Objektliste schicken (S2), seit 2.4.0 | FEAT-086 |
 | `diag` | Text (≤ 300 Zeichen, lange Zahlen → `<id>`) | Sync-Fehler, Lua-Fehler, Gesundheitszeile und `lastrun …` des Mitspielers für das Log des Hosts (S5), seit 2.4.0 | FEAT-087 |
+| `ridefix` | key, `missing`/`extra` | ein Fahrgeschäft fehlt hier oder gibt es nur hier, acht Zustandsbilder lang: Host schickt seins nur an diesen Spieler oder entfernt es überall (S2 Fahrgeschäfte), seit 2.4.0 | FEAT-089 |
+| `crewfix` | Kennung (`w…`) | ein in dieser Sitzung eingestelltes Mitglied fehlt hier: Host schickt dessen `W` noch einmal (S2 Personal), seit 2.4.0 | FEAT-089 |
 | `loadfailed` | – | Park ließ sich nicht laden | FEAT-031 |
 
 ## Host → Gast
@@ -80,6 +82,9 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `sum` | runde, i, n, `feld=a:b`,… | Prüfsummen der Szenerie je 64-m-Feld, alle 30 s, in Teilen ≤ 3600 Zeichen (S2), seit 2.4.0 | FEAT-086 |
 | `list` | runde, feld, i, n, `gid=a:b`,… | Objekte eines Feldes mit ihrem Hash, Antwort auf `cells` (S2), seit 2.4.0 | FEAT-086 |
 | `outside` | gid,gid,… | Antwort auf `fix`: liegt beim Host außerhalb der Parkgrenze, wird nicht abgeglichen (FEAT-084), seit 2.4.0 | FEAT-086 |
+| `st` | pausiert 0/1, Tempo 1–3, Park offen 0/1, Stunde, Tag, Gäste | Zustandsbild des Hosts alle 2 s (S4), seit 2.4.0 | FEAT-088 |
+| `rs` | i, n, `key:<o/c/t><kaputt 0/1>:<Zustand 0–100>`,… | Fahrgeschäfte des Zustandsbilds, Teile ≤ 3600 Zeichen (S4) | FEAT-088 |
+| `crew` | runde, i, n, `ref=rohname`,… | Personal des Hosts alle 30 s (S2 Personal), seit 2.4.0 | FEAT-089 |
 | `chat` | name, farbe, text | Chat | FEAT-035 |
 
 ## Zeilen in `ops` (Host → Spiel, über `Sync.Receive`)
@@ -213,13 +218,20 @@ nach allen Versuchen nicht, FEAT-085), `sum` (`<runde>|cells=<n>|differ=<n>` ode
 nicht, bleibt in Ruhe), `sum-outside` (beim Host außerhalb der Grenze, FEAT-086), `sync-health`
 (jede Minute: `heal|healed|stuck|fixed|open|overlap|desync|sums|cells|found`), `last-run` (wie der
 vorige Spielstart endete) und beim Host `peer-diag` (`peer-diag|<Name>|<Text>`: was ein Mitspieler meldet, FEAT-087).
+Phase B: `state-fix` (`<schritt>|<key>|ok/Fehler`: Zeit, Park, Panne, Reparatur, Zustand, Status
+an den Host angeglichen, FEAT-088), `state-error` (Host konnte sein Bild nicht lesen), `ride-fix`
+(`<key>|missing/extra`, Spieler fragt), `ride-resend` und `ride-remove` (Host), `crew-fix`
+(`fire|<ref>` oder `ask|<ref>`), `crew-missing` (ein gespeichertes Mitglied fehlt hier, nur
+gemeldet) und `crew-resend` (Host, FEAT-089); `loaded-again` und `hello-again` (Spieler meldet
+sich noch einmal, FEAT-049). `sync-health` hat dazu `state`, `clock` (Host/hier), `guests`
+(Host/hier), `crew` und `rides`.
 
 ## Schutz gegen Fluten und kaputte Werte (seit 2.0.0)
 
 Der Host nimmt je Mitspieler und Art höchstens so viele Nachrichten pro Zeitfenster an
 (`Session.RATE_LIMITS`, Frames bei 60 fps): `chat` 8/5 s, `board` 20/5 s, `ride-invite`
 2/10 s, `rate` 10/10 s, `time` 10/5 s, `who` 30/1 s, `take-ask` 6/5 s, `staff` 40/10 s, seit 2.4.0
-`fix` 30/10 s, `diag` 20/10 s, `cells` 3/15 s. Was darüber liegt, wird
+`fix` 30/10 s, `diag` 20/10 s, `cells` 3/15 s, `crewfix` 10/10 s, `ridefix` 4/10 s. Was darüber liegt, wird
 verworfen (einmal `session:rate-limited|<sid>|<art>` im Log). Der Host selbst ist nicht
 begrenzt. Zahlen für Orte und Winkel (`pres`, `ping`, `pg`, Replay-Vektoren) müssen endlich und
 höchstens 1e6 (Replay 1e7) groß sein. Bauplan-Dateien (`pc2coop-ride-<id>-<n>.blueprint`) nimmt

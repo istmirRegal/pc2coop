@@ -41,6 +41,9 @@ class ChaosSession:
 
     def __init__(self, seed, profile):
         self.rng = random.Random(seed)
+        # Delays have their own stream: a new periodic message (2.4.0: the host's state picture)
+        # must not change which actions and outages a seed plays.
+        self.jitter = random.Random(seed * 7919 + 1)
         self.profile = PROFILES[profile]
         self.peers = {sid: Peer(sid, name) for sid, name in (('100', 'Host'), ('200', 'Alex'), ('300', 'Sam'))}
         self.now = 0
@@ -64,7 +67,7 @@ class ChaosSession:
             self.counts['lost'] += 1
             return
         p = self.profile
-        due = self.now + p['delay'] + (self.rng.randint(0, p['jitter']) if not self.healed else 0)
+        due = self.now + p['delay'] + (self.jitter.randint(0, p['jitter']) if not self.healed else 0)
         due = max(due, self.last_due.get((source, target), 0))
         self.last_due[(source, target)] = due
         self.wire.append((due, target, event))
@@ -131,8 +134,9 @@ class ChaosSession:
         elif verb in ('leave', 'host', 'join'):
             peer.in_lobby = verb != 'leave'
 
-    # The host's roster goes out every half second whatever happens: it is not "still busy".
-    PERIODIC = ('|roster|',)
+    # The host's roster goes out every half second and its state picture (S4) every two
+    # seconds whatever happens: they are not "still busy".
+    PERIODIC = ('|roster|', '|st|', '|rs|', '|crew|')
 
     def busy(self):
         if any(not any(p in event for p in self.PERIODIC) for _, _, event in self.wire):
@@ -142,6 +146,10 @@ class ChaosSession:
         for sid in ('200', '300'):
             state = self.peers[sid].lua.eval('session.JoinState()')
             if state and state['phase'] not in ('live', 'failed'):
+                return True
+        # Nor is it while the host still waits for a player's load to finish.
+        for player in self.peers['100'].lua.eval('session.View().players').values():
+            if player['act'] and (player['act'] == 'laedt' or str(player['act']).startswith('holt')):
                 return True
         return False
 
@@ -273,10 +281,10 @@ class SessionFuzzTests(unittest.TestCase):
 
 HOST_KINDS = ('hello', 'chat', 'info', 'look', 'up', 'del', 'pres', 'ping', 'who', 'hold', 'time', 'board',
               'comp-rate', 'take-ask', 'ride-invite', 'vote-answer', 'buy', 'emote', 'rate', 'desync',
-              'loadfailed', 'ride', 'tool', 'ctx', 'fix', 'diag', 'cells')
+              'loadfailed', 'ride', 'tool', 'ctx', 'fix', 'diag', 'cells', 'crewfix', 'ridefix')
 CLIENT_KINDS = ('ops', 'roster', 'h', 'deny', 'time', 'note', 'p', 'em', 'sold', 'bd', 'bd-', 'rules', 'cp', 'tk',
                 'iv', 'since', 'ruledeny', 'vote', 'pg', 'who', 'park', 'welcome', 'wait', 'reject', 'resync',
-                'rt', 'stage', 'tag', 'ride', 'denied', 'sum', 'list', 'outside')
+                'rt', 'stage', 'tag', 'ride', 'denied', 'sum', 'list', 'outside', 'st', 'rs', 'crew')
 NASTY = ('', '0', '-1', '1', '3', '1e999', '-1e999', 'nan', 'inf', '-inf', '99999999999999999999', '0x10',
          'A' * 3000, 'Ü€😀', '../../x', '..\\..\\x', 'C:\\Windows', 'pc2coop-dev.flag', 'pc2coop-inbox-1.txt',
          'P5', 'F1_2_3', 'S0_0_0', 'b1', 'b99999', '%s%n%d', '\x00', ';', ',', ':', '\n', 'host', '100', '200',

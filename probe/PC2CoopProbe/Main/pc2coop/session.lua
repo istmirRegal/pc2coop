@@ -18,6 +18,7 @@ local shared = global.require("pc2coop.shared")
 Session.VERSION = "2.4.0"
 -- Errors with their stack, written sparingly (guard.lua); the last messages for a report.
 Session._guard = global.require("pc2coop.guard")
+Session._State = global.require("pc2coop.state")   -- the host's live state picture (S4)
 Session._ring = {}
 local COLORS = {"ff6b6b", "4dabf7", "51cf66", "fcc419", "cc5de8", "ff922b", "22b8cf", "f06595"}
 local net, sync
@@ -328,7 +329,8 @@ end
 local function modList(text)
     local out = {}
     for entry in global.string.gmatch(global.tostring(text or ""), "[^;/]+") do
-        local name = global.string.sub(global.string.gsub(entry, "[^%w_%-%. ]", ""), 1, 48)
+        -- ASCII only: %w also keeps single bytes of other letters on Windows (fuzz test, 2.4.0).
+        local name = global.string.sub(global.string.gsub(entry, "[^A-Za-z0-9_%-%. ]", ""), 1, 48)
         if name ~= "" and #out < 40 then out[#out+1] = name end
     end
     return out
@@ -792,7 +794,13 @@ local function numbers(fields, from, to)
 end
 
 local function forwardRide(sid, old, new, file)
-    local out = others(sid, "Y|" .. old .. "|" .. new .. "|" .. file)
+    -- A ride sent again for one player only (S2 for rides, Session._RideFix). It waits while
+    -- the host has a preview open (rides.lua), so the request counts for ten minutes; sent
+    -- to everyone, the others would get it a second time (old key "-").
+    local only = sid == me and new ~= "-" and Session._rideFor[new]
+    if only then Session._rideFor[new] = nil end
+    if only and frames - only[2] > 36000 then only = nil end
+    local out = only and {{only[1], "Y|" .. old .. "|" .. new .. "|" .. file}} or others(sid, "Y|" .. old .. "|" .. new .. "|" .. file)
     if file ~= "-" then
         for _, d in global.ipairs(out) do
             local p = players[d[1]]
@@ -802,6 +810,7 @@ local function forwardRide(sid, old, new, file)
         end
     end
     deliver(out)
+    if only then return end
     if new == "-" then addFeed(nameOf(sid) .. " hat ein Fahrgeschäft abgerissen")
     elseif old == "-" then addFeed(nameOf(sid) .. " hat eine Achterbahn gebaut")
     else addFeed(nameOf(sid) .. " hat eine Achterbahn geändert") end
@@ -814,7 +823,8 @@ end
 -- more is kept). The host itself is not limited. Module fields: the main chunk is at its limit.
 Session._rates = {}
 Session.RATE_LIMITS = {chat = {8, 300}, board = {20, 300}, ["ride-invite"] = {2, 600}, rate = {10, 600},
-    time = {10, 300}, who = {30, 60}, ["take-ask"] = {6, 300}, staff = {40, 600}, fix = {30, 600}, diag = {20, 600}, cells = {3, 900}}
+    time = {10, 300}, who = {30, 60}, ["take-ask"] = {6, 300}, staff = {40, 600}, fix = {30, 600}, diag = {20, 600}, cells = {3, 900},
+    crewfix = {10, 600}, ridefix = {4, 600}}
 function Session._Allow(sid, kind)
     local rule = Session.RATE_LIMITS[kind]
     if not rule or sid == me then return true end
@@ -975,6 +985,7 @@ local function hostChange(sid, f)
         local Rides = global.require("pc2coop.rides")
         local old, new, file = f[2] or "", f[3] or "", f[4] or ""
         if not (Rides.ValidKey(old) and Rides.ValidKey(new) and Rides.ValidFile(file)) then return end
+        if sid ~= me then Session._rideIn = frames end
         if (new == "-") ~= (file == "-") or (old == "-" and new == "-") then return end
         if new ~= "-" and Session._RefuseContent(sid, global.tonumber(f[5])) then return end
         -- Someone else has this ride open in the track editor: theirs counts.
@@ -1070,6 +1081,8 @@ function Session.OnSyncLine(line)
     if not role then return end
     local kind, rest = global.string.match(line, "^sync:([%a%-]+)|?(.*)$")
     if Session.DIAG_KINDS[kind] then Session._Diag(line) end
+    if kind == "cmd" then Session._NoteCommand(rest) end
+    if kind == "staff" then Session._hold.staff = frames end
     if kind == "overlap" then Session._health.overlap = Session._health.overlap + 1; return end
     if kind == "heal" or kind == "healed" then
         Session._OnHeal(kind, rest)
@@ -1217,6 +1230,17 @@ local function onMessage(from, payload)
             if stage == "park" and not players[from].lobby and Session._Allow(from, "cells") then
                 Session._Cells(from, split(payload, "|"))
             end
+        elseif kind == "crewfix" and players[from] then
+            -- crewfix|<id>: the player lacks a member the host hired in this session (S2 for staff).
+            if stage == "park" and not players[from].lobby and Session._Allow(from, "crewfix") then
+                Session._CrewFix(from, split(payload, "|")[2])
+            end
+        elseif kind == "ridefix" and players[from] then
+            -- ridefix|<key>|missing/extra: a ride differs at the player's game two minutes long.
+            if stage == "park" and not players[from].lobby and Session._Allow(from, "ridefix") then
+                local f = split(payload, "|")
+                Session._RideFix(from, f[2], f[3])
+            end
         elseif kind == "fix" and players[from] then
             -- fix|<gid>,<gid>,...: the player could not apply these; it gets the host's state (S1).
             if stage == "park" and not players[from].lobby and Session._Allow(from, "fix") then
@@ -1254,6 +1278,12 @@ local function onMessage(from, payload)
             local lines = {}
             for line in global.string.gmatch(global.string.sub(payload, 5), "[^\n]+") do lines[#lines+1] = line end
             toGame(lines)
+        elseif kind == "st" then
+            Session._OnState(split(payload, "|"))
+        elseif kind == "rs" then
+            Session._OnRides(split(payload, "|"))
+        elseif kind == "crew" then
+            Session._OnCrew(split(payload, "|"))
         elseif kind == "sum" then
             Session._OnSum(split(payload, "|"))
         elseif kind == "list" then
@@ -1384,6 +1414,7 @@ local function onMessage(from, payload)
         elseif kind == "stage" then
             local f = split(payload, "|")
             if f[2] == "lobby" or f[2] == "park" then
+                Session._loadedAt = nil   -- the host answered our "loaded"
                 stage, parkToken, parkTitle, contentGuard = f[2], f[3] ~= "" and f[3] or nil, clean(f[4] or ""), f[5] ~= "0"
                 Session._OnStage()
             end
@@ -1412,6 +1443,9 @@ local function requestPark()
     transfer, progress, joinFailure, desync = {}, {}, nil, nil
     Session._heal, Session._desyncOther = {}, nil
     Session._suspect, Session._sumFixed, Session._lists, Session._sumIn = {}, {}, nil, nil
+    Session._hostState, Session._broke, Session._hold = nil, {}, {}
+    Session._ResetChecks()
+    Session._loadedAt = nil
     emit("session:awaiting-park|" .. lobbyId .. "|" .. global.tostring(hostName))
     waiting = false
     Session._parkProgressFrame = frames
@@ -1569,8 +1603,10 @@ local function onNet(event)
             emit("session:joined|" .. lobbyId .. "|" .. hostName)
             sync.Receive("S|" .. myName)
             send(hostId, helloLine("loaded"))
+            Session._loadedAt, Session._loadedMode, Session._loadedTries = frames, "loaded", 0
             toast("Bereit: du baust jetzt im Park von " .. hostName .. ".", "51cf66")
             World.ApplyGuestProfile()
+            Session._State.QuietBreakdowns()
             net.NetCommand("del|pc2coop-join.bin")
             net.NetCommand("del|pc2coop-join.trn")
             net.NetCommand("note-write|" .. LAST_SESSION .. "|" .. lobbyId .. "|" .. hostId .. "|" .. hostName)
@@ -1578,6 +1614,7 @@ local function onNet(event)
             role = "client"
             sync.Receive("S|" .. myName)
             send(hostId, helloLine("live"))
+            Session._loadedAt, Session._loadedMode, Session._loadedTries = frames, "live", 0
         else
             role = "client"
             if joinSource == "launch" then
@@ -1782,6 +1819,7 @@ end
 
 function Session.Init(logger, diagnostic, syncModule, parkManager)
     emit, net, sync, manager = logger, diagnostic, syncModule, parkManager
+    Session._State.Init(sync and sync.RideKey)
     Session._guard.Init(function(line) emit(line); Session._Diag(line) end, function() Session._DumpRing("first-error") end)
     global.pcall(function() gameVersion = clean(global.api.game.GetVersionString()) end)
     if context == "park" then
@@ -2130,6 +2168,7 @@ function Session._HostStaff(sid, f)
         end
         counter = counter + 1
         local gid = global.string.format("w%s-%d", global.string.sub(sid, -6), counter)
+        Session._staffPrefab[gid] = prefab   -- sent again to a player that lacks it (S2 for staff)
         noteAction(sid, "eingestellt", prefab)
         local out = {{sid, "E|" .. gid .. "|" .. global.math.floor(entity)}}
         for _, d in global.ipairs(others(sid, global.string.format("W|%s|%s|%s|%s|%s", gid, prefab, num(x), num(y), num(z)))) do
@@ -2764,6 +2803,7 @@ end
 -- The local player paused or changed the speed (reported by the HUD hook).
 function Session._LocalTime(paused, index)
     if not role then return end
+    Session._hold.time = frames   -- the host's picture waits until the host has it (S4)
     local wire = "time|" .. (paused and "1" or "0") .. "|" .. index
     if role == "host" then hostChange(me, split(wire, "|")) elseif hostId then send(hostId, wire) end
 end
@@ -2977,8 +3017,11 @@ end
 function Session._HealthLine()
     local h, open = Session._health, 0
     for _ in global.pairs(Session._heal) do open = open + 1 end
+    local host = Session._hostState or {}
     return global.string.format("heal=%d|healed=%d|stuck=%d|fixed=%d|open=%d|overlap=%d|desync=%s|sums=%d|cells=%d|found=%d",
         h.heal, h.healed, h.stuck, h.fixed, open, h.overlap, desync and "1" or "0", h.sums or 0, h.cells or 0, h.found or 0)
+        .. global.string.format("|state=%d|clock=%s/%s|guests=%s/%s|crew=%d|rides=%d", h.state or 0, global.tostring(host.hour or "-"),
+        global.tostring(h.hour or "-"), global.tostring(host.guests or "-"), global.tostring(h.guests or "-"), h.crew or 0, h.rides or 0)
 end
 
 function Session._DiagTick()
@@ -3184,6 +3227,255 @@ function Session._Suspect(gid, round, lists)
     Session._Ask(gid, "abgleich")
 end
 
+-- S4: the host's live state as a picture (docs/architecture/SYNC_GRUNDLAGE.md, state.lua) ----
+-- Every 2 s the host sends pause, speed, park open, clock, guests and each ride's status,
+-- breakdown and condition. A player's game changes what differs - except what the player
+-- changed just now and the host has not taken yet (Session._hold).
+Session.STATE_EVERY = 120
+Session.STATE_HOLD = 240
+Session._hold, Session._broke = {}, {}
+
+-- A K line of this player's: a ride's status or the park's opening waits for the host.
+function Session._NoteCommand(rest)
+    if global.string.find(rest or "", "attractions.", 1, true) then Session._hold.rides = frames end
+    if global.string.find(rest or "", "park.SetParkOpenForGuests", 1, true) then Session._hold.park = frames end
+end
+
+function Session._HeldBack(what)
+    return Session._hold[what] and frames - Session._hold[what] < Session.STATE_HOLD
+end
+
+function Session._StateTick()
+    if role ~= "host" or stage ~= "park" or frames % Session.STATE_EVERY ~= 60 then return end
+    local targets = {}
+    for _, sid in global.ipairs(order) do
+        local p = players[sid]
+        if sid ~= me and p and not p.lobby and not p.pending and not p.stale then targets[#targets+1] = sid end
+    end
+    if #targets == 0 then return end
+    local ok, lines = global.pcall(function() return Session._State.Lines(Session._State.Read(), Session._Chunks) end)
+    if not ok then emit("session:state-error|" .. global.tostring(lines)); return end
+    for _, sid in global.ipairs(targets) do
+        for _, line in global.ipairs(lines) do send(sid, line) end
+    end
+end
+
+function Session._StateStep(step)
+    local ok, failure = Session._State.Apply(step)
+    Session._health.state = (Session._health.state or 0) + 1
+    emit("session:state-fix|" .. step[1] .. "|" .. global.tostring(step[2]) .. "|" .. (ok and "ok" or global.tostring(failure)))
+end
+
+-- Player: the head of the picture.
+function Session._OnState(f)
+    if role ~= "client" or memory.phase ~= "live" then return end
+    local host = Session._State.ParseHead(f)
+    Session._hostState = host
+    local here = Session._State.Read()
+    Session._health.hour, Session._health.guests = here.hour, here.guests
+    if host.paused ~= nil and host.speed and here.paused ~= nil and not Session._HeldBack("time")
+        and (host.paused ~= here.paused or host.speed ~= here.speed) then
+        Session._StateStep({"time", host.paused, host.speed})
+    end
+    if host.open ~= nil and here.open ~= nil and host.open ~= here.open and not Session._HeldBack("park") then
+        Session._StateStep({"park", host.open})
+    end
+end
+
+-- Player: a piece of the host's ride list (rs|i|n|entries).
+function Session._OnRides(f)
+    if role ~= "client" or memory.phase ~= "live" then return end
+    local i, n = global.tonumber(f[2]), global.tonumber(f[3])
+    if not i or not n or n < 1 or n > 64 or i < 1 or i > n or i % 1 ~= 0 or n % 1 ~= 0 then return end
+    local host = Session._State.ParseRides(f[4])
+    local here = Session._State.Rides()
+    local steps = Session._State.RideSteps(host, here, Session._HeldBack("rides"), Session._broke, frames)
+    for _, step in global.ipairs(steps) do
+        if step[1] == "break" then Session._broke[step[2]] = frames end
+        Session._StateStep(step)
+    end
+    if i == 1 then Session._rideBox = {} end
+    for key, r in global.pairs(host) do Session._rideBox[key] = r end
+    if i == n then Session._RideCompare(Session._rideBox, here) end
+end
+
+-- Player: "loaded" (or "live") reaches the host or is sent again. Lost after a hung
+-- connection (fuzz test, 2.4.0), the host never sent board, rules and the objects that changed
+-- during the load; the player built in a park the host did not know it had.
+function Session._LoadedTick()
+    -- Nothing from the host for 10 s (it sends the roster twice a second): the host may have
+    -- dropped us after a hung connection while we wait in its lobby or park (fuzz test, 2.4.0:
+    -- a player stuck in the lobby the host no longer knew). Saying hello again lets it back in.
+    if role == "client" and hostId and (memory.phase == "lobby" or memory.phase == "live")
+        and frames - lastHostFrame > 600 and (not Session._reHello or frames - Session._reHello > 600) then
+        Session._reHello = frames
+        emit("session:hello-again|" .. memory.phase)
+        send(hostId, helloLine(memory.phase))
+    end
+    if role ~= "client" or not Session._loadedAt or not hostId or memory.phase ~= "live" then return end
+    if frames - Session._loadedAt < 300 or (Session._loadedTries or 0) >= 5 then return end
+    Session._loadedAt, Session._loadedTries = frames, (Session._loadedTries or 0) + 1
+    emit("session:loaded-again|" .. global.tostring(Session._loadedMode) .. "|" .. Session._loadedTries)
+    send(hostId, helloLine(Session._loadedMode or "loaded"))
+end
+
+-- S2 for rides and staff: what one game has and the other lacks ------------------------------
+-- A ride the host has and this game lacks, or the other way round, eight pictures in a row
+-- (16 s, a blueprint may still be on its way): the host sends it again or, if it has none
+-- there, removes it everywhere. Staff: every 30 s the host lists its members; a shared member
+-- the host no longer has is fired here, a hire of this session that is missing here is asked
+-- for again. Never for what this player is building or hiring right now.
+Session.RIDE_ODD = 8
+Session.CREW_EVERY = 1800
+
+function Session._ResetChecks()
+    Session._rideOdd, Session._rideTries, Session._rideBox, Session._lastRideFix = {}, {}, {}, nil
+    Session._crewOdd, Session._crewMiss, Session._crewTries, Session._crewKnown, Session._crewIn = {}, {}, {}, {}, nil
+    Session._crewNoted, Session._rideFor, Session._crewFired = {}, {}, {}
+end
+Session._staffPrefab = {}
+Session._ResetChecks()
+
+function Session._RideCompare(host, here)
+    if Session._Unsettled() then return end
+    local Rides = global.require("pc2coop.rides")
+    if Rides.Busy() then return end
+    local editing = {}
+    for _, key in global.ipairs(Rides.Editing()) do editing[key] = true end
+    local odd = {}
+    for key in global.pairs(host) do
+        if not Session._State.Find(here, key) then odd[key] = "missing" end
+    end
+    for key in global.pairs(here) do
+        if not Session._State.Find(host, key) and not editing[key] and not Rides.SentLately(key, 7200) then odd[key] = "extra" end
+    end
+    local counts = {}
+    for key, why in global.pairs(odd) do
+        counts[key] = (Session._rideOdd[key] or 0) + 1
+        if counts[key] >= Session.RIDE_ODD and (Session._rideTries[key] or 0) < 2
+            and (not Session._lastRideFix or frames - Session._lastRideFix >= 600) then
+            Session._rideTries[key] = (Session._rideTries[key] or 0) + 1
+            Session._lastRideFix, counts[key] = frames, 0
+            Session._health.rides = (Session._health.rides or 0) + 1
+            emit("session:ride-fix|" .. key .. "|" .. why)
+            send(hostId, "ridefix|" .. key .. "|" .. why)
+        end
+    end
+    Session._rideOdd = counts
+end
+
+-- Host: a player lacks one of the host's rides, or has one the host does not.
+function Session._RideFix(sid, key, why)
+    if not validRideKey(key) or (why ~= "missing" and why ~= "extra") then return end
+    if Session._State.Find(Session._State.Rides(), key) then
+        local sent = global.require("pc2coop.rides").Resend(key)
+        if sent then Session._rideFor[sent] = {sid, frames} end
+        emit("session:ride-resend|" .. key .. "|" .. clean(nameOf(sid)) .. "|" .. (sent and "ok" or "not-found"))
+    elseif why == "extra" and (not Session._rideIn or frames - Session._rideIn >= 3600) then
+        -- The host has no ride there and got none from anyone for a minute: it goes everywhere.
+        emit("session:ride-remove|" .. key .. "|" .. clean(nameOf(sid)))
+        deliver(others(me, "Y|" .. key .. "|-|-"))
+    end
+end
+
+-- Host: its staff list to every player in the park, every 30 s.
+function Session._CrewTick()
+    if role ~= "host" or stage ~= "park" or frames % Session.CREW_EVERY ~= 1500 then return end
+    local targets = {}
+    for _, sid in global.ipairs(order) do
+        local p = players[sid]
+        if sid ~= me and p and not p.lobby and not p.pending and not p.stale then targets[#targets+1] = sid end
+    end
+    if #targets == 0 then return end
+    local Crew = global.require("pc2coop.crew")
+    local items = {}
+    for _, entity in global.ipairs(Crew.All()) do
+        local ref, raw = Crew.Ref(entity)
+        if ref ~= "n:" and Crew.CleanRef(ref) then items[#items+1] = ref .. "=" .. (Crew.CleanRef(raw) or "") end
+    end
+    global.table.sort(items)
+    local parts = Session._Chunks(items)
+    Session._crewRound = (Session._crewRound or 0) + 1
+    for _, sid in global.ipairs(targets) do
+        for i, text in global.ipairs(parts) do send(sid, "crew|" .. Session._crewRound .. "|" .. i .. "|" .. #parts .. "|" .. text) end
+    end
+end
+
+-- Player: a piece of the host's staff list (crew|round|i|n|ref=raw,...).
+function Session._OnCrew(f)
+    if role ~= "client" or memory.phase ~= "live" then return end
+    local round = global.tonumber(f[2])
+    if not round then return end
+    if not Session._crewIn or Session._crewIn.round ~= round then Session._crewIn = {round = round} end
+    if not Session._Piece(Session._crewIn, f, 3) then return end
+    local text = global.table.concat(Session._crewIn.parts, ",")
+    Session._crewIn = nil
+    Session._CrewCompare(text)
+end
+
+function Session._CrewCompare(text)
+    local Crew = global.require("pc2coop.crew")
+    if Crew.Pending() > 0 or Session._HeldBack("staff") or Session._Unsettled() then return end
+    local matched, missing, n = {}, {}, 0
+    for item in global.string.gmatch(text, "[^,]+") do
+        local ref, raw = global.string.match(item, "^([^=]+)=(.*)$")
+        ref, raw = Crew.CleanRef(ref), Crew.CleanRef(raw)
+        if ref and n < 2000 then
+            n = n + 1
+            local entity = Crew.Find(ref, raw)
+            if entity then matched[entity] = true else missing[ref] = true end
+        end
+    end
+    -- Only members both games shared (or a hire of this session) are fired: a member that
+    -- lives here alone (an entertainer the game made by itself) is none of the host's business.
+    local counts = {}
+    for _, entity in global.ipairs(Crew.All()) do
+        local ref = Crew.Ref(entity)
+        if matched[entity] then
+            Session._crewKnown[entity] = true
+        elseif Session._crewFired[entity] then
+            -- fired here already; the game takes a moment to let the member go (test copy)
+        elseif Session._crewKnown[entity] or global.string.match(ref or "", "^w") then
+            counts[entity] = (Session._crewOdd[entity] or 0) + 1
+            if counts[entity] >= 2 then
+                local ok = Crew.FireHere(entity)
+                counts[entity], Session._crewKnown[entity], Session._crewFired[entity] = nil, nil, true
+                Session._health.crew = (Session._health.crew or 0) + 1
+                emit("session:crew-fix|fire|" .. global.tostring(ref) .. "|" .. (ok and "ok" or "failed"))
+            end
+        end
+    end
+    Session._crewOdd = counts
+    local asked, miss = 0, {}
+    for ref in global.pairs(missing) do
+        miss[ref] = (Session._crewMiss[ref] or 0) + 1
+        if miss[ref] >= 2 and global.string.match(ref, "^w") and (Session._crewTries[ref] or 0) < 2 and asked < 8 then
+            asked = asked + 1
+            Session._crewTries[ref] = (Session._crewTries[ref] or 0) + 1
+            Session._health.crew = (Session._health.crew or 0) + 1
+            emit("session:crew-fix|ask|" .. ref)
+            send(hostId, "crewfix|" .. ref)
+        elseif miss[ref] >= 2 and not global.string.match(ref, "^w") and not Session._crewNoted[ref] then
+            Session._crewNoted[ref] = true
+            emit("session:crew-missing|" .. ref)
+        end
+    end
+    Session._crewMiss = miss
+end
+
+-- Host: a player lacks a member hired in this session: its hire goes to that player again.
+function Session._CrewFix(sid, ref)
+    local Crew = global.require("pc2coop.crew")
+    ref = Crew.CleanRef(ref)
+    local prefab = ref and Session._staffPrefab[ref]
+    local entity = prefab and Crew.Find(ref)
+    if not entity then return end
+    local x, y, z = Crew.Position(entity)
+    if not x then return end
+    emit("session:crew-resend|" .. ref .. "|" .. clean(nameOf(sid)))
+    deliver({{sid, global.string.format("W|%s|%s|%s|%s|%s", ref, prefab, num(x), num(y), num(z))}})
+end
+
 -- Joiner: fetch the host's current park again (after a change failed to apply here).
 function Session.Resync()
     if role ~= "client" or not hostId then return end
@@ -3232,6 +3524,8 @@ function Session.Leave()
     joining, progress, desync, joinFailure, helloLobby = false, {}, nil, nil, nil
     Session._heal, Session._desyncOther = {}, nil
     Session._suspect, Session._sumFixed, Session._lists, Session._sumIn = {}, {}, nil, nil
+    Session._hostState, Session._broke, Session._hold = nil, {}, {}
+    Session._ResetChecks()
     Session._starting = nil
     invited, approved, requests, confirm, waiting, joinSource = {}, {}, {}, nil, false, nil
     pings, following, whoCache, hostSilent, selfStalled, authorsFile, dirtyAuthors = {}, nil, {}, false, false, nil, {}
@@ -3328,6 +3622,9 @@ function Session.Tick()
     Session._HealTick()
     Session._DiagTick()
     Session._SumTick()
+    Session._StateTick()
+    Session._CrewTick()
+    Session._LoadedTick()
     if role == "client" and memory.phase == "live" and not hostSilent and lastHostFrame > 0 and frames - lastHostFrame > 600 then
         hostSilent = true   -- the connection pill, after 30 s a question (CoopLayer.js)
     end

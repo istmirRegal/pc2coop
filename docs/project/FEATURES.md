@@ -79,6 +79,7 @@ der Bereich nicht, die nächste freie Nummer ab 230.
 | FEAT-046 | Franchise-Parks hosten | Implemented-Untested | 1.8.0 |
 | FEAT-047 | Sitzungsgedächtnis über Parkladen (DLL-KV) | Implemented | 1.4.1 |
 | FEAT-048 | Gast-Profil beim Mitspieler (kein Verfall, Bauen kostenlos) | Implemented | 1.6.0 |
+| FEAT-049 | Nach einem Verbindungsabbruch wieder dabei | Implemented | 2.4.0 |
 
 ## Bau-Synchronisation — [features/build-sync.md](../features/build-sync.md)
 
@@ -112,6 +113,8 @@ der Bereich nicht, die nächste freie Nummer ab 230.
 | FEAT-085 | Selbstheilung statt Neuladen | Implemented | 2.4.0 |
 | FEAT-086 | Abgleich nach Prüfsummen | Implemented-Untested | 2.4.0 |
 | FEAT-087 | Sync-Gesundheit und Fehler der Mitspieler im Host-Log | Implemented | 2.4.0 |
+| FEAT-088 | Zustandsbild vom Host (Pause, Park offen, Pannen, Status) | Implemented | 2.4.0 |
+| FEAT-089 | Abgleich von Fahrgeschäften und Personal | Implemented-Untested | 2.4.0 |
 
 ## Mitspieler sehen — [features/presence.md](../features/presence.md)
 

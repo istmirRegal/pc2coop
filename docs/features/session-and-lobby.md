@@ -268,3 +268,20 @@ Hauptcode: `probe/PC2CoopProbe/Main/pc2coop/session.lua` (Rolle, Nachrichten, Zu
 - **Funktion:** Beim Gast geht nichts von selbst kaputt und Bauen kostet nichts; der echte
   Spielstand ist beim Host (ADR-003).
 - **Technik:** `World.ApplyGuestProfile` (nur Sandbox, so wird der übertragene Park geöffnet).
+- **Seit 2.4.0:** Pannen bleiben an (abgeschaltet repariert das Spiel sofort alle Fahrgeschäfte),
+  aber ihre Häufigkeit ist null (`State.QuietBreakdowns`); die Pannen des Hosts kommen über das
+  Zustandsbild (FEAT-088). Personal kündigt beim Mitspieler nicht von selbst
+  (`bEnableStaffQuiting`), der Abgleich folgt dem Host (FEAT-089).
+
+### FEAT-049 – Nach einem Verbindungsabbruch wieder dabei
+- **Status:** Implemented · **Seit:** 2.4.0
+- **Funktion:** Hängt die Verbindung und gehen dabei Nachrichten verloren, meldet sich das Spiel
+  eines Mitspielers selbst wieder beim Host: „Park geladen“ wird wiederholt, bis der Host
+  antwortet, und kommt 10 s lang gar nichts vom Host, sagt es noch einmal Hallo.
+- **Technik:** `Session._LoadedTick`: `Session._loadedAt` bis zur `stage`-Antwort, alle 300
+  Frames höchstens fünfmal `hello …|loaded` bzw. `live`; ohne Nachricht vom Host seit 600 Frames
+  in Phase `lobby`/`live` ein `hello` mit der Phase (`session:hello-again`).
+- **Besonderheiten:** Gefunden mit dem Fuzz-Test (`tests/test_fuzz_session_lua.py`), als das
+  Zustandsbild das Timing verschob: Ging „geladen“ verloren, schickte der Host nie Brett, Regeln
+  und den Stand; ein Mitspieler, den der Host nach dem Abbruch nicht mehr kannte, wartete für
+  immer in der Lobby. Passt zu „rausgeflogen“ in Runden mit hängender Verbindung.
