@@ -18,7 +18,7 @@ Regeln für die Pflege: `docs/development/AI_WORKFLOW.md`. Prüfung: `tools/chec
 |---|---|
 | [features/installation-and-updates.md](features/installation-and-updates.md) | FEAT-001–010 |
 | [features/session-and-lobby.md](features/session-and-lobby.md) | FEAT-020–048 |
-| [features/build-sync.md](features/build-sync.md) | FEAT-060–081 |
+| [features/build-sync.md](features/build-sync.md) | FEAT-060–087 |
 | [features/presence.md](features/presence.md) | FEAT-090–099 |
 | [features/ui-integration.md](features/ui-integration.md) | FEAT-110–118 |
 | [features/team.md](features/team.md) | FEAT-130–147 |
@@ -36,6 +36,7 @@ Regeln für die Pflege: `docs/development/AI_WORKFLOW.md`. Prüfung: `tools/chec
 | [architecture/DATA_FLOW.md](architecture/DATA_FLOW.md) | Wege einer Änderung, Beitritt, Kauf, gespeicherte Dateien |
 | [architecture/SECURITY.md](architecture/SECURITY.md) | Vertrauensmodell, was aus dem Netz kommt, Fehlerfälle, Fuzz-Tests, Restrisiken |
 | [architecture/DEPENDENCIES.md](architecture/DEPENDENCIES.md) | Externe und interne Abhängigkeiten, kritische Ketten |
+| [architecture/SYNC_GRUNDLAGE.md](architecture/SYNC_GRUNDLAGE.md) | Befund, Grenzen und neue Sync-Grundlage (Selbstheilung, Prüfsummen, Zustand vom Host), Phasen |
 
 ## UI/UX
 

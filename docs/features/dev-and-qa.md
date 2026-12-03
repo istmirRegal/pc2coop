@@ -94,6 +94,8 @@ Werkzeuge für Entwickler und automatische Tests. Arbeitsweise: `docs/developmen
   `tests/test_native_crash_note.py` (mit MSVC), `tools/verify_native.py`.
 - **Seit 2.2.0:** `dll:pinned` nach der Systemzeile; `dll:detach|process-exit` oder
   `dll:detach|unloaded-while-running` beim Entladen.
+- **Seit 2.4.0:** Der Befehl `lastrun` liest diese Zeilen aus dem Log des vorigen Spielstarts;
+  ein Mitspieler schickt sie dem Host (FEAT-087).
 
 ### FEAT-223 – Problembericht
 - **Status:** Implemented · **Seit:** 2.1.0 · **Hängt ab von:** FEAT-216, FEAT-222

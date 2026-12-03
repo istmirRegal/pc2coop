@@ -28,6 +28,7 @@ anvertraust“).
 | Oberfläche | Preact-Textknoten, kein `innerHTML`/`eval`; Chat und Brett gehen durch `keep()` (nicht übersetzt, als Text). Spiel-Komponenten bekommen `literal()` ohne `|[]`. Chat kann also kein HTML/JavaScript einschleusen. |
 | Entwicklerkanal (QA) | Nur mit `pc2coop-dev.flag` neben der DLL; die Pakete enthalten sie nicht, das Netz kann sie nicht anlegen (Dateinamen). F8 nur damit. |
 | Updates | PC2Coop-Setup.exe (auch ohne Paket daneben: Erstinstallation von dort, ADR-024) fragt nur `releases/latest` des eigenen Repositorys, nimmt nur dessen Download-Links, prüft die SHA-256-Datei und entpackt nur `PC2Coop/payload-manifest.json` und `PC2Coop/Mod/PC2CoopProbe/<Datei>` (`..`, `:` oder andere Wurzel → Abbruch); jede Mod-Datei wird gegen das Manifest geprüft. Ein heruntergeladenes Programm wird nie gestartet (ADR-023). |
+| Sync-Abgleich (seit 2.4.0) | `fix`, `cells`, `list`, `outside`: Kennungen nur `[%w_.-]`, ≤ 64 Zeichen (`validGid`), höchstens 48 Objekte bzw. 16 Felder je Nachricht, Felder nur `-?\d+_-?\d+`, Teile `i/n` ganzzahlig und ≤ 64; Hashes nur `\d+:\d+`. Der Host antwortet nur mit seinem eigenen Stand (U/D aus `objects` oder der Welt), nie mit etwas aus der Anfrage. `diag` landet nur im Log des Hosts, Steuerzeichen raus, lange Zahlen (Steam-IDs) → `<id>`, ≤ 300 Zeichen. `lastrun` liest nur Logs im Ordner der DLL. |
 | Problembericht | Nur lokal: die DLL schreibt eine Datei auf den Desktop, nichts wird verschickt. Steam-IDs, Lobby-IDs, Namen der Mitspieler und der Windows-Benutzername sind ersetzt; einen anderen Ordner gibt es nur mit Dev-Flag. Der Befehl kommt nur von der eigenen Oberfläche, nicht aus dem Netz. |
 
 ## Was bei Fehlern passiert
@@ -41,7 +42,7 @@ anvertraust“).
 | Spieler stürzt ab / geht | Der Host sieht ihn gehen, der Platz wird frei; er kann wieder beitreten (Dialog „Wieder beitreten?“). |
 | Host stürzt ab / geht | Pille „Keine Verbindung zum Host · m:ss“, nach 30 s Frage „Warten/Verlassen“; „Die Sitzung ist beendet“; der Park bleibt beim Spieler offen. |
 | Daten unterwegs verloren | Der Host markiert den Spieler, schickt beim nächsten Kontakt `resync`, der Park kommt neu. Seit 2.0.0: kommt der Park 20 s nicht voran, fragt der Spieler neu (3×), dann „Erneut versuchen“; nach jedem Laden schickt der Host Brett, Regeln, Bewertungen, Tempo, Wettbewerb und wer was hält (`Session._SendTeam`). |
-| Nicht synchron | Lässt sich eine Änderung nicht anwenden: Markierung `desync`, der Host erfährt es, Pille/Knopf „Neu synchronisieren“ lädt den Park des Hosts neu. |
+| Nicht synchron | Seit 2.4.0 (FEAT-085/086): Lässt sich eine Szenerie-Änderung nicht anwenden, holt der Mitspieler den Stand des Objekts vom Host (sofort, nach 10, 20, 40 s); alle 30 s gleichen Prüfsummen je Feld ab, was sonst abweicht. Erst was danach noch nicht passt (und Editor-Aufrufe/Baupläne, die scheitern) setzt `desync`; Pille/Knopf „Neu synchronisieren“ lädt den Park des Hosts neu – freiwillig. |
 | Nicht unterstütztes Werkzeug | Hinweis „… wird noch nicht übertragen“, die Änderung bleibt lokal (Abhilfe: Neu synchronisieren). |
 | Unerwartetes | Unbekannte Nachrichten werden ignoriert, Werte außerhalb der Grenzen verworfen; ein Mitspieler über dem Limit wird gebremst, nicht getrennt. |
 

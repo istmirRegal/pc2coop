@@ -88,5 +88,15 @@ assert 'P1 joined|P1 says hi|C:\\Users\\<user>\\park' in report, report[:3000]
 assert 'L1' in report and 'PC2Coop 2.1.0' in report
 assert 'error|session.tick|x1|boom' in report.split('Auffällige Zeilen:')[1].split('========')[0]
 assert report.index('pc2coop-diagnostic-%d.log' % os.getpid()) < report.index('pc2coop-diagnostic-1.log')
+
+# How the previous game start ended (sync foundation S5): read with a crash note in it, no crash.
+# The answer is an event for Lua; its text is checked in the game (session:last-run).
+older.write_text('[PC2CoopProbe 2.3.0] begin\nexception|code=0xC0000005|in=game+0x1234|access=read@0x0|stack=game+0x1\n',
+                 encoding='utf8')
+assert begin(None) == 0
+for byte in b'lastrun':
+    nibbles[byte >> 4](None)
+    nibbles[byte & 15](None)
+assert net_end(None) == 0
 print('Native DLL checks passed: all 256 bytes, UTF-8, NUL, empty, 4096-byte bound, overflow, partial byte; zero results;'
-      ' system line; problem report anonymised.')
+      ' system line; problem report anonymised; last run read.')

@@ -548,6 +548,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(list(self.lua.eval('terrainCalls').values()), ['pushpull 1.5 2 3 8 0.25 0.5'] * 2)
         self.assertEqual(len(self.records('sync:run-split|')), 1)
         self.assertEqual([r.split('|')[1] for r in self.records('sync:desync|')], ['2'])
+        self.assertEqual(self.records('sync:heal|'), [], 'a replay batch has no object to fetch')
         self.assertTrue(self.records('sync:applied|3'))
 
     def test_paths_committed_before_a_failure_are_not_built_twice(self):
@@ -606,16 +607,55 @@ class SyncRobustnessTests(SyncTests):
         self.assertEqual(list(self.lua.eval('scales').values()), [1])
         self.assertEqual(self.records('sync:up|'), [])
 
-    def test_failed_remote_change_is_retried_then_reported(self):
+    def test_failed_remote_change_is_retried_then_fetched_from_the_host(self):
+        # S1 (SYNC_GRUNDLAGE.md): not "nicht synchron" - the session asks the host for the object.
         self.lua.execute('fails = 0; local can = api.undo.CanCommitPreview; api.undo.CanCommitPreview = function(t) fails = fails + 1; return false end')
         self.lua.execute('sync.Receive("U|1|g1|A|1|Fern|1|1|1|0|0|0|1|1")')
         self.tick(20)
         self.assertEqual(len(self.records('sync:apply-error|')), 1)
-        self.assertEqual(self.records('sync:desync|'), [])
+        self.assertEqual(self.records('sync:heal|'), [])
         self.tick(80)
         self.assertEqual(len(self.records('sync:apply-error|')), 2)
-        self.assertEqual(len(self.records('sync:desync|')), 1)
-        self.assertIn('invalid-placement', self.records('sync:desync|')[0])
+        self.assertEqual(self.records('sync:desync|'), [])
+        self.assertEqual(len(self.records('sync:heal|1|g1|')), 1)
+        self.assertIn('invalid-placement', self.records('sync:heal|')[0])
+        # The host's state of it comes and goes in: the object matches again.
+        self.lua.execute('api.undo.CanCommitPreview = function(t) return true end')
+        self.lua.execute('sync.Receive("U|2|g1|Host|1|Fern|1|1|1|0|0|0|1|1")')
+        self.tick(30)
+        self.assertEqual(self.records('sync:healed|'), ['sync:healed|g1'])
+        self.lua.execute('sync.Receive("U|3|g1|Host|2|Fern|2|1|1|0|0|0|1|1")')
+        self.tick(30)
+        self.assertEqual(len(self.records('sync:healed|')), 1, 'only once')
+
+    # S2 (SYNC_GRUNDLAGE.md): sums per 64 m cell, coarse enough that rounding is no difference.
+    def cell(self, cell):
+        return dict(self.lua.eval(f'sync.CellList("{cell}")').items())
+
+    def put(self, seq, x, qw=1):
+        self.lua.execute(f'sync.Receive("U|{seq}|g1|A|{seq}|Fern|{x}|1|10|0|0|0|{qw}|1")')
+        self.tick(30)
+
+    def test_cell_sums_ignore_rounding_but_see_a_move(self):
+        self.put(1, 10)
+        first = self.cell('0_0')['g1']
+        self.assertRegex(first, r'^\d+:\d+$')
+        if len(self.cell('0_0')) == 1:
+            self.assertEqual(self.lua.eval('sync.CellSums()')['0_0'], first)
+        self.put(2, 10.001)
+        self.assertEqual(self.cell('0_0')['g1'], first)
+        self.put(3, 10, qw=-1)                      # q and -q: the same rotation
+        self.assertEqual(self.cell('0_0')['g1'], first)
+        self.put(4, 11)
+        self.assertNotEqual(self.cell('0_0')['g1'], first)
+        self.put(5, 70)
+        self.assertNotIn('g1', self.cell('0_0'))
+        self.assertIn('g1', self.cell('1_0'))
+
+    def test_expected_object_says_healed_when_its_line_went_in(self):
+        self.lua.execute('sync.Expect("g1")')
+        self.put(1, 10)
+        self.assertEqual(self.records('sync:healed|'), ['sync:healed|g1'])
 
     def test_transient_failure_succeeds_on_retry(self):
         self.lua.execute('fails = 0; local can = api.undo.CanCommitPreview; api.undo.CanCommitPreview = function(t) fails = fails + 1; return fails > 1 end')
@@ -1121,5 +1161,6 @@ class RunTests(unittest.TestCase):
         self.tick(400)
         self.assertEqual(self.part_count(), 19)
         self.assertEqual(len(self.records('sync:run-split|')), 1)
-        self.assertEqual(len(self.records('sync:desync|')), 1)
-        self.assertIn('sync:desync|7|', self.records('sync:desync|')[0])
+        self.assertEqual(self.records('sync:desync|'), [])
+        self.assertEqual(len(self.records('sync:heal|')), 1)
+        self.assertIn('sync:heal|7|g7|', self.records('sync:heal|')[0])

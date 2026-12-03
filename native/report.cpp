@@ -3,6 +3,8 @@
 //  - pc2_write_report(): "Problembericht erstellen" - the newest logs of this mod folder in one
 //    text file on the desktop, with Steam ids, lobby ids, the given player names and the
 //    Windows user name replaced. Nothing is sent anywhere; the player decides what to share.
+//  - pc2_last_run(): how the previous game start ended and its crash notes (no names, no ids),
+//    which a co-player sends to the host's log (sync foundation S5).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shlobj.h>
@@ -306,6 +308,53 @@ std::string pc2_system_line() {
     size_t slash = dir.rfind(L'\\');
     if (slash != std::wstring::npos) line += "|mods=" + mod_folders(dir.substr(0, slash));
     return line;
+}
+
+// The previous game start of this mod folder: "lastrun|<minutes ago>|<end>|<mod version>|<notes>"
+// or "lastrun|none". end: clean (the process ended), unloaded (the DLL was freed while the game
+// ran), abrupt (nothing written at the end: killed, or a crash the game handled itself). notes:
+// the first two crash notes (FEAT-222) without their "exception|", or "-". Only module names
+// and offsets - nothing about the player.
+std::string pc2_last_run() {
+    std::wstring dir = module_dir();
+    if (dir.empty()) return "lastrun|none";
+    wchar_t own[64];
+    if (swprintf_s(own, L"pc2coop-diagnostic-%lu.log", GetCurrentProcessId()) <= 0) return "lastrun|none";
+    for (const auto& log : newest_logs(dir)) {
+        if (lstrcmpiW(log.name.c_str(), own) == 0) continue;
+        ULONGLONG skipped = 0;
+        std::string text = read_log(dir + L"\\" + log.name, skipped);
+        if (text.empty()) continue;
+        const char* end = text.find("dll:detach|process-exit") != std::string::npos ? "clean"
+            : text.find("dll:detach|unloaded-while-running") != std::string::npos ? "unloaded" : "abrupt";
+        std::string mod = "?";
+        size_t at = text.find("[PC2CoopProbe ");
+        if (at != std::string::npos) {
+            size_t stop = text.find(']', at);
+            if (stop != std::string::npos && stop - at < 40) mod = text.substr(at + 14, stop - at - 14);
+        }
+        std::string notes;
+        int count = 0;
+        for (size_t start = 0; start < text.size() && count < 2;) {
+            size_t stop = text.find('\n', start);
+            if (stop == std::string::npos) stop = text.size();
+            if (text.compare(start, 10, "exception|") == 0) {
+                notes += (count ? " ;; " : "") + text.substr(start + 10, (std::min)(stop - start - 10, static_cast<size_t>(360)));
+                ++count;
+            }
+            start = stop + 1;
+        }
+        for (char& c : notes) if (c == '\r' || c == '\n') c = ' ';
+        for (char& c : mod) if (c == '|' || c == '\r' || c == '\n') c = ' ';
+        FILETIME now;
+        GetSystemTimeAsFileTime(&now);
+        ULARGE_INTEGER a{}, b{};
+        a.LowPart = now.dwLowDateTime; a.HighPart = now.dwHighDateTime;
+        b.LowPart = log.written.dwLowDateTime; b.HighPart = log.written.dwHighDateTime;
+        ULONGLONG minutes = a.QuadPart > b.QuadPart ? (a.QuadPart - b.QuadPart) / 600000000ULL : 0;
+        return "lastrun|" + std::to_string(minutes) + "|" + end + "|" + mod + "|" + (count ? notes : "-");
+    }
+    return "lastrun|none";
 }
 
 // args: "<lang>|<outdir>|<mod version>|<sid>=<name>|..." -> "report:done|<file>" or "report:error|<why>"

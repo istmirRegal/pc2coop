@@ -40,7 +40,10 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `look` | Aussehen (Figure.LookText) | Aussehen der Figur | FEAT-162 |
 | `chat` | text | Chat | FEAT-035 |
 | `info` | dlc, mods | Inhalte für den Vergleich | FEAT-037 |
-| `desync` | grund (`dlc-missing …`: ein Fahrgeschäft aus einem fehlenden DLC ausgelassen) | nicht übernehmbar | FEAT-076, FEAT-038 |
+| `desync` | grund (`dlc-missing …`: ein Fahrgeschäft aus einem fehlenden DLC ausgelassen) | nicht übernehmbar; seit 2.4.0 bei Szenerie erst, wenn die Selbstheilung aufgibt | FEAT-076, FEAT-038, FEAT-085 |
+| `fix` | gid,gid,… (höchstens 48) | Stand dieser Objekte vom Host holen: Änderung ging hier nicht (S1) oder Prüfsumme weicht ab (S2), seit 2.4.0 | FEAT-085, FEAT-086 |
+| `cells` | runde, feld,feld,… (höchstens 16, Feld `x_z` in 64 m) | diese Felder weichen hier ab: Objektliste schicken (S2), seit 2.4.0 | FEAT-086 |
+| `diag` | Text (≤ 300 Zeichen, lange Zahlen → `<id>`) | Sync-Fehler, Lua-Fehler, Gesundheitszeile und `lastrun …` des Mitspielers für das Log des Hosts (S5), seit 2.4.0 | FEAT-087 |
 | `loadfailed` | – | Park ließ sich nicht laden | FEAT-031 |
 
 ## Host → Gast
@@ -74,6 +77,9 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `vote` | id, art, text … | Abstimmung | FEAT-141 |
 | `content` | dlc, namen | nicht gebaut / nicht weitergegeben: Objekt oder Fahrgeschäft aus einem DLC, das diesen Spielern fehlt | FEAT-038 |
 | `resync` | – | Park neu holen | FEAT-040, FEAT-041 |
+| `sum` | runde, i, n, `feld=a:b`,… | Prüfsummen der Szenerie je 64-m-Feld, alle 30 s, in Teilen ≤ 3600 Zeichen (S2), seit 2.4.0 | FEAT-086 |
+| `list` | runde, feld, i, n, `gid=a:b`,… | Objekte eines Feldes mit ihrem Hash, Antwort auf `cells` (S2), seit 2.4.0 | FEAT-086 |
+| `outside` | gid,gid,… | Antwort auf `fix`: liegt beim Host außerhalb der Parkgrenze, wird nicht abgeglichen (FEAT-084), seit 2.4.0 | FEAT-086 |
 | `chat` | name, farbe, text | Chat | FEAT-035 |
 
 ## Zeilen in `ops` (Host → Spiel, über `Sync.Receive`)
@@ -96,6 +102,9 @@ Der Host schickt Änderungen als `ops\n<Zeile>\n<Zeile>…`. Beim Empfänger num
 | `F` | ref, raw | Personal entlassen |
 
 Steuerzeilen ohne Nummer: `S|<name>` (Synchronisation starten), `X` (stoppen), `C|…` (Kamera setzen).
+
+Antworten auf `fix` sind gewöhnliche `U`- bzw. `D`-Zeilen (`D|<gid>|host|0`, wenn der Host das
+Objekt nicht hat) und gehen nur an den Fragenden (`Session._StateLine`, FEAT-085).
 
 `M`, `A` und `R` ändern kein Teil der Welt: Seit 2.3.1 wendet `Sync.Tick` sie sofort an, bis zu 200
 pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<seq>|<anzahl>`). Nur
@@ -126,6 +135,7 @@ pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<se
 | `visitor` | Tasten/Maus im Besucher-Modus | FEAT-195 |
 | `now` | Echtzeit | FEAT-197 |
 | `report` | Problembericht auf den Desktop (geht auch ohne Steam) | FEAT-223 |
+| `lastrun` | wie der vorige Spielstart endete (geht auch ohne Steam), seit 2.4.0 | FEAT-087 |
 
 ## DLL-Ereignisse (DLL → Lua)
 
@@ -146,6 +156,7 @@ pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<se
 | `key:ping` | nur noch Lua-Zweig, DLL sendet es nicht mehr (FEAT-095) |
 | `now` | FEAT-197 |
 | `report:done`, `report:error` | FEAT-223 |
+| `lastrun` (`lastrun|<min>|clean/unloaded/abrupt|<Mod-Version>|<Absturz-Notizen>` oder `lastrun|none`) | FEAT-087 |
 
 ## sync-Zeilen (sync.lua → session.lua, `sync:<art>|…`)
 
@@ -164,7 +175,10 @@ pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<se
 | `applied`, `apply-error`, `read-error`, `run-split`, `preview-resumed`, `commit-refused` | Anwenden fremder Änderungen |
 | `fenced` | Änderung an einem Objekt außerhalb der Parkgrenze ausgelassen (FEAT-084) |
 | `utility-skip` | Kabel ausgelassen: ein Ende fehlt in diesem Spiel (FEAT-065) |
-| `desync` | nicht übernehmbar (FEAT-076) |
+| `desync` | nicht übernehmbar (FEAT-076); seit 2.4.0 nur noch Editor-Aufrufe (`K`), Baupläne (`Y`) und Personal |
+| `heal` | seq, gid, Fehler: eine Szenerie-Änderung (`U`/`D`) ging auch beim zweiten Versuch nicht – die Sitzung holt den Stand des Objekts (FEAT-085) |
+| `healed` | gid: eine Zeile für ein Objekt, das geholt wurde (`heal` oder `Sync.Expect`), ging hinein (FEAT-085) |
+| `overlap` | Aufruf (`preview`/`commit`/`cancel`), Zähler: der Editor des Spielers änderte die Vorschau, während eine fremde Änderung eingebaut wurde, aus Code, der nicht warten kann (S3, höchstens 30 je Park, FEAT-087) |
 | `rejected` | beim Host abgelehnt, mit gid, Grund und wer (FEAT-075, FEAT-082) |
 | `undo-blocked` | Rückgängig gesperrt (FEAT-074) |
 | `unsupported` | nicht synchronisiertes Werkzeug (FEAT-077) |
@@ -193,11 +207,19 @@ dem Limit einer Nachrichtenart), seit 2.1.0 `code` (Sitzungscode), `snap` (Stand
 (FEAT-222, FEAT-223), `actions` (Anzahl Bauaktionen statt Zeilen im Verlauf, seit 2.1.1) und ohne Präfix `error|<wo>|x<n>|<Stapel>` aus guard.lua – Diagnose im Log
 (FEAT-216), werden von QA-Werkzeugen als erwartete Zeilen benutzt.
 
+Seit 2.4.0 (Sync-Grundlage, `docs/architecture/SYNC_GRUNDLAGE.md`): `heal-stuck` (ein Objekt passt
+nach allen Versuchen nicht, FEAT-085), `sum` (`<runde>|cells=<n>|differ=<n>` oder `<runde>|busy`),
+`sum-fix` (Objekt nach zwei Runden Abweichung geholt), `sum-ignored` (passt nach zwei Abgleichen
+nicht, bleibt in Ruhe), `sum-outside` (beim Host außerhalb der Grenze, FEAT-086), `sync-health`
+(jede Minute: `heal|healed|stuck|fixed|open|overlap|desync|sums|cells|found`), `last-run` (wie der
+vorige Spielstart endete) und beim Host `peer-diag` (`peer-diag|<Name>|<Text>`: was ein Mitspieler meldet, FEAT-087).
+
 ## Schutz gegen Fluten und kaputte Werte (seit 2.0.0)
 
 Der Host nimmt je Mitspieler und Art höchstens so viele Nachrichten pro Zeitfenster an
 (`Session.RATE_LIMITS`, Frames bei 60 fps): `chat` 8/5 s, `board` 20/5 s, `ride-invite`
-2/10 s, `rate` 10/10 s, `time` 10/5 s, `who` 30/1 s, `take-ask` 6/5 s. Was darüber liegt, wird
+2/10 s, `rate` 10/10 s, `time` 10/5 s, `who` 30/1 s, `take-ask` 6/5 s, `staff` 40/10 s, seit 2.4.0
+`fix` 30/10 s, `diag` 20/10 s, `cells` 3/15 s. Was darüber liegt, wird
 verworfen (einmal `session:rate-limited|<sid>|<art>` im Log). Der Host selbst ist nicht
 begrenzt. Zahlen für Orte und Winkel (`pres`, `ping`, `pg`, Replay-Vektoren) müssen endlich und
 höchstens 1e6 (Replay 1e7) groß sein. Bauplan-Dateien (`pc2coop-ride-<id>-<n>.blueprint`) nimmt

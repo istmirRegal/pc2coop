@@ -3,6 +3,29 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-03 – 2.4.0: Sync-Grundlage Phase A (Selbstheilung, Prüfsummen, Host-Log)
+
+- Auftrag des Eigners nach seiner Runde mit einem Freund: zuverlässig synchron, keine Abstürze,
+  Oberfläche zweitrangig. Konzept: `docs/architecture/SYNC_GRUNDLAGE.md` (Befund aus Host-Log,
+  Nexus, GitHub #2–#4; fünf Säulen; Phasen A–D).
+- S1 (FEAT-085): Szenerie-Fehlschlag → `sync:heal` → `fix|gid` → Host antwortet mit seinem Stand
+  (`Session._StateLine`); „nicht synchron“ erst nach 0/10/20/40 s. Host nimmt jetzt auch eine
+  gescheiterte Löschung zurück (`Session._HostHeal`).
+- S2 (FEAT-086): Prüfsummen je 64-m-Feld (`sum`, `cells`, `list`, `outside`), Reparatur erst
+  nach zwei Runden, höchstens 64 je Runde, nach zwei Abgleichen ohne Erfolg Ruhe.
+- S5/S3 (FEAT-087): `session:sync-health` jede Minute; Mitspieler → `diag` → `session:peer-diag`
+  beim Host; DLL-Befehl `lastrun` (vorige Spielstart: Ende, Version, Absturz-Notizen);
+  `sync:overlap`, wenn der Editor des Spielers in eine eingebaute fremde Änderung läuft.
+- Fund in der Testkopie: Die Lua des Spiels rechnet mit 32-Bit-Gleitkommazahlen – die Summen eines
+  32-Bit-Hashes hatten immer 4–15 Null-Bits unten. Hash jetzt zwei 19-Bit-Werte, jeder Schritt
+  < 2^24 (`tests/test_cell_hash_float32.py` rechnet wie das Spiel).
+- Testkopie: Park als Host gespeichert und über den laufenden Park geladen (wie ein Beitretender):
+  868/870 Objekte gleich (Kennung, Feld, Hash), zwei Grenzbäume wechselten die Seite → Mitspieler
+  überspringt eigene Grenzobjekte (`Sync.IsFenced`), Host antwortet `outside`. `lastrun` und
+  `sync-health` im Log gesehen. DLL neu gebaut (/W4 /WX), `tools/verify_native.py` grün.
+- Offen: echter Heil-Fall und S2-Reparatur im Spiel, Runde mit zwei PCs; Größe/Aussehen in S2;
+  Phase B (Fahrgeschäfte, Wege, Personal, Zustandsbild S4).
+
 ## 2026-12-03 – 2.4.0: Oberfläche in der Testkopie durchgesehen (P5–P7)
 
 - Testkopie, Host, zwei erfundene Mitspieler (einer mit langem Namen), Brett mit langen Einträgen,

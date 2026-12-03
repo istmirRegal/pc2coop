@@ -21,6 +21,7 @@ void pc2_diagnostic_event(const char*) noexcept;
 bool pc2_developer_mode() noexcept;
 int pc2_push_string(void* state, const char* text, size_t size) noexcept;
 std::string pc2_write_report(const std::string& args);
+std::string pc2_last_run();
 
 namespace {
 // Visitor mode input (see poll_visitor).
@@ -713,6 +714,8 @@ void command(const char* bytes, unsigned int size) {
     std::string rest = bar == std::string::npos ? "" : text.substr(bar + 1);
     // The problem report (FEAT-223) also works when Steam is not there.
     if (verb == "report") { queue(pc2_write_report(rest)); return; }
+    // How the previous game start ended (sync foundation S5), also without Steam.
+    if (verb == "lastrun") { queue(pc2_last_run()); return; }
     static int logged = 0;
     if (logged < 3) { ++logged; pc2_diagnostic_event("net-stage:command"); }
     if (!initialise()) return;

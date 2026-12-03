@@ -140,6 +140,207 @@ class CoopPlayTests(unittest.TestCase):
         self.assertTrue(any('Objekt von Alex entfernt' in line and 'Parkgrenze' in line for line in self.feed()), self.feed())
         self.assertIsNone(self.peers['100'].lua.eval('session.Desync()'))
 
+    # S1 (docs/architecture/SYNC_GRUNDLAGE.md): a change a friend's game cannot apply is fetched
+    # from the host again - no "nicht synchron", no reload of the whole park.
+    def heal(self, sid, gid, why='.\\pc2coop\\sync.lua:448: invalid-placement'):
+        self.peers[sid].local_change(f'sync:heal|9|{gid}|{why}')
+
+    def test_a_change_a_friend_cannot_apply_is_fetched_from_the_host(self):
+        gid = self.build('200')
+        before = len(self.peers['300'].ops())
+        self.heal('300', gid)
+        self.assertIsNone(self.peers['300'].lua.eval('session.Desync()'))
+        self.pump(4)
+        answers = self.peers['300'].ops()[before:]
+        self.assertEqual(len(answers), 1, answers)
+        self.assertTrue(answers[0].startswith('U|') and f'|{gid}|' in answers[0] and '|AQ_Rock_04|1|2|3|' in answers[0], answers)
+        self.assertFalse([line for line in self.feed() if 'nicht mehr synchron' in line])
+        self.peers['300'].local_change(f'sync:healed|{gid}')
+        self.assertIsNone(self.peers['300'].lua.eval(f'session._heal["{gid}"]'))
+        self.assertEqual(self.peers['300'].lua.eval('session._health.healed'), 1)
+        self.assertEqual(self.peers['100'].lua.eval('session._health.fixed'), 1)
+
+    def test_a_deleted_object_is_fetched_as_a_delete(self):
+        gid = self.build('200')
+        self.peers['200'].local_change(f'sync:del|101|{gid}|1')
+        self.pump(4)
+        before = len(self.peers['300'].ops())
+        self.heal('300', gid)
+        self.pump(4)
+        answers = self.peers['300'].ops()[before:]
+        self.assertEqual([op.split('|')[0] for op in answers], ['D'], answers)
+        self.assertIn(f'|{gid}|host|0', answers[0])
+
+    def test_what_still_fails_is_asked_for_again_later_then_shows_as_not_in_sync(self):
+        gid = self.build('200')
+        sam = self.peers['300']
+        self.heal('300', gid)
+        self.pump(4)
+        for _ in range(3):
+            self.heal('300', gid)          # the host's state would not go in either
+        self.assertIsNone(sam.lua.eval('session.Desync()'))
+        self.heal('300', gid)
+        self.assertIn('invalid-placement', sam.lua.eval('session.Desync()'))
+        self.pump(4)
+        self.assertTrue([line for line in self.feed() if 'Sam ist nicht mehr synchron' in line], self.feed())
+        # Later it goes in after all (what was in the way is gone): in sync again.
+        sam.local_change(f'sync:healed|{gid}')
+        self.assertIsNone(sam.lua.eval('session.Desync()'))
+
+    def test_asking_again_is_paced(self):
+        gid = self.build('200')
+        sam = self.peers['300']
+        self.heal('300', gid)
+        sam.lua.execute('session.Tick()')
+        asked = [c for c in sam.commands() if c.startswith('send|100|fix|')]
+        self.assertEqual(asked, [f'send|100|fix|{gid}'])
+        self.heal('300', gid)              # second failure: asked again only after 10 s
+        sam.lua.execute('for i = 1, 300 do session.Tick() end')
+        self.assertFalse([c for c in sam.commands() if c.startswith('send|100|fix|')])
+        sam.lua.execute('for i = 1, 330 do session.Tick() end')
+        self.assertEqual([c for c in sam.commands() if c.startswith('send|100|fix|')], [f'send|100|fix|{gid}'])
+
+    def test_the_host_answers_at_most_a_batch_and_only_well_formed_ids(self):
+        gid = self.build('200')
+        before = len(self.peers['300'].ops())
+        ids = ','.join([gid] + ['../x', 'a b'] + [f'g{i}' for i in range(100)])
+        self.peers['100'].event(f'msg|300|fix|{ids}')
+        self.pump(4)
+        answers = self.peers['300'].ops()[before:]
+        self.assertEqual(len(answers), 48)
+        self.assertTrue(answers[0].startswith('U|'))
+        self.assertFalse([op for op in answers if '../x' in op or 'a b' in op])
+
+    def test_a_change_the_host_cannot_apply_is_taken_back_for_everyone(self):
+        gid = self.build('200')
+        self.heal('100', gid)
+        self.pump(4)
+        self.assertTrue(any(op.startswith('D|') and f'|{gid}|' in op for op in self.peers['200'].ops()))
+        self.assertTrue(any(op.startswith('D|') and f'|{gid}|' in op for op in self.peers['300'].ops()))
+        self.assertIsNone(self.peers['100'].lua.eval('session.Desync()'))
+
+    # S5: the host's log shows the friends' sync errors and how their last game start ended.
+    def host_log(self, prefix='session:peer-diag|'):
+        return [line for line in self.peers['100'].lua.eval('logs').values() if line.startswith(prefix)]
+
+    def test_a_friends_sync_errors_reach_the_hosts_log_without_ids(self):
+        gid = self.build('200')
+        self.peers['300'].local_change('sync:apply-error|9|guest 76561190000000003 failed')
+        self.heal('300', gid)
+        self.peers['300'].lua.execute('for i = 1, 130 do session.Tick() end')
+        self.pump(4)
+        lines = self.host_log()
+        self.assertTrue(any(line.startswith('session:peer-diag|Sam|sync:apply-error|9|guest <id> failed') for line in lines), lines)
+        self.assertTrue(any('sync:heal|9|' + gid in line for line in lines), lines)
+        self.assertFalse([line for line in lines if '76561190000000003' in line])
+
+    def test_the_last_game_start_is_asked_for_when_steam_is_ready(self):
+        peer = base.Peer('400', 'Kim')
+        peer.tick()
+        self.assertIn('lastrun', peer.commands())
+
+    def test_how_a_friends_last_game_start_ended_reaches_the_host_once(self):
+        sam = self.peers['300']
+        sam.event('lastrun|12|abrupt|2.3.0|code=0xC0000005|in=game+0x1234|access=read@0x0')
+        self.pump(4)
+        sam.lua.execute('for i = 1, 70 do session.Tick() end')
+        self.pump(4)
+        lines = [line for line in self.host_log() if '|lastrun|' in line]
+        self.assertEqual(len(lines), 1, self.host_log())
+        self.assertIn('session:peer-diag|Sam|lastrun|12 abrupt 2.3.0 code=0xC0000005', lines[0])
+
+    def test_sync_health_is_logged_every_minute_on_both_sides(self):
+        gid = self.build('200')
+        self.heal('300', gid)
+        self.peers['300'].local_change('sync:overlap|commit|1')
+        for sid in ('100', '300'):
+            self.peers[sid].lua.execute('for i = 1, 3600 do session.Tick() end')
+        self.pump(4)
+        sam = [line for line in self.peers['300'].lua.eval('logs').values() if line.startswith('session:sync-health|')]
+        self.assertTrue(sam and 'heal=1|' in sam[-1] and 'overlap=1|' in sam[-1] and 'open=1|' in sam[-1], sam)
+        self.assertTrue(self.host_log('session:sync-health|'))
+        self.peers['300'].lua.execute('for i = 1, 3000 do session.Tick() end')
+        self.pump(4)
+        self.assertTrue(any('|health|heal=1|' in line for line in self.host_log()), self.host_log())
+
+    # S2: sums per cell find what differs, whatever its cause; fixed via the host's state.
+    WORLD = '''
+    world = {}
+    function sync.CellSums()
+        local c = {} for _, o in pairs(world) do c[o.cell] = (c[o.cell] or 0) + o.hash end
+        for cell, n in pairs(c) do c[cell] = string.format("%d:%d", n, n % 7) end
+        return c
+    end
+    function sync.CellList(cell) local l = {} for gid, o in pairs(world) do if o.cell == cell then l[gid] = string.format("%d:%d", o.hash, o.hash % 7) end end return l end
+    function sync.Settled() return not busy end
+    function sync.Expect(gid) expected = gid end
+    function sync.StateOf(gid) if world[gid] then return {res = "AQ_Rock_04", p = {1, 2, 3}, q = {0, 0, 0, 1}, s = 1} end end
+    '''
+
+    def worlds(self, host, sam):
+        for sid, objects in (('100', host), ('300', sam)):
+            self.peers[sid].lua.execute(self.WORLD)
+            for gid, (cell, h) in objects.items():
+                self.peers[sid].lua.execute(f'world["{gid}"] = {{cell = "{cell}", hash = {h}}}')
+
+    def sum_round(self):
+        # 10 s apart, like the real rounds (30 s): the host lets 3 cell requests in per 15 s.
+        self.peers['100'].lua.execute('session.SUM_EVERY = 7; for i = 1, 600 do session.Tick() end; session._SumNow()')
+        self.pump(6)
+        self.peers['300'].lua.execute('for i = 1, 31 do session.Tick() end')
+        self.pump(4)
+
+    def sam_logs(self, prefix):
+        return [line for line in self.peers['300'].lua.eval('logs').values() if line.startswith(prefix)]
+
+    def test_what_differs_twice_in_a_row_is_fetched_from_the_host(self):
+        self.worlds({'g1': ('0_0', 5), 'g2': ('0_0', 7), 'g4': ('2_-1', 11)}, {'g1': ('0_0', 5), 'g3': ('1_0', 9), 'g4': ('2_-1', 11)})
+        before = len(self.peers['300'].ops())
+        self.sum_round()
+        self.assertEqual(self.sam_logs('session:sum|')[-1], 'session:sum|1|cells=2|differ=2')
+        self.assertEqual(self.sam_logs('session:sum-fix|'), [], 'once may be a change still on its way')
+        self.sum_round()
+        self.assertEqual(sorted(self.sam_logs('session:sum-fix|')), ['session:sum-fix|g2', 'session:sum-fix|g3'])
+        answers = self.peers['300'].ops()[before:]
+        self.assertTrue(any(op.startswith('U|') and '|g2|' in op for op in answers), answers)
+        self.assertTrue(any(op.startswith('D|') and '|g3|host|0' in op for op in answers), answers)
+        self.assertFalse([op for op in answers if '|g1|' in op or '|g4|' in op])
+
+    def test_a_tree_the_save_moved_across_the_boundary_is_left_alone(self):
+        # Test copy 2026-12-03: after a save and load P49 was outside the boundary and P234 inside.
+        self.worlds({'P49': ('7_7', 5)}, {'P234': ('1_7', 9)})
+        self.peers['100'].lua.execute('function sync.IsFenced(gid) return gid == "P234" end')
+        self.peers['300'].lua.execute('function sync.IsFenced(gid) return gid == "P49" end')
+        before = len(self.peers['300'].ops())
+        for _ in range(4):
+            self.sum_round()
+        self.assertEqual(self.sam_logs('session:sum-fix|'), ['session:sum-fix|P234'])
+        self.assertEqual(self.sam_logs('session:sum-outside|'), ['session:sum-outside|P234'])
+        self.assertEqual(self.peers['300'].ops()[before:], [], 'nothing moved across the boundary')
+        self.assertIsNone(self.peers['300'].lua.eval('session._heal["P234"]'))
+
+    def test_equal_parks_send_no_lists(self):
+        self.worlds({'g1': ('0_0', 5)}, {'g1': ('0_0', 5)})
+        self.sum_round()
+        self.assertEqual(self.sam_logs('session:sum|')[-1], 'session:sum|1|cells=1|differ=0')
+        self.assertFalse([line for line in self.host_log('') if 'cells' in line and 'peer-diag' in line])
+
+    def test_no_comparison_while_changes_are_on_their_way(self):
+        self.worlds({'g1': ('0_0', 5)}, {'g1': ('0_0', 6)})
+        self.peers['300'].lua.execute('busy = true')
+        self.sum_round()
+        self.sum_round()
+        self.assertEqual(self.sam_logs('session:sum|')[-1], 'session:sum|2|busy')
+        self.assertEqual(self.sam_logs('session:sum-fix|'), [])
+
+    def test_an_object_that_will_not_match_is_left_alone_after_two_fixes(self):
+        self.worlds({'g1': ('0_0', 5)}, {'g1': ('0_0', 6)})
+        for _ in range(8):
+            self.sum_round()
+            self.peers['300'].local_change('sync:healed|g1')   # goes in, but reads differently
+        self.assertEqual(len(self.sam_logs('session:sum-fix|g1')), 2)
+        self.assertEqual(self.sam_logs('session:sum-ignored|'), ['session:sum-ignored|g1'])
+
     def test_park_numbers_and_notifications_come_from_the_host(self):
         self.host_ticks(40)
         park = self.peers['300'].lua.eval('session.View().park')

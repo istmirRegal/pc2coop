@@ -273,10 +273,10 @@ class SessionFuzzTests(unittest.TestCase):
 
 HOST_KINDS = ('hello', 'chat', 'info', 'look', 'up', 'del', 'pres', 'ping', 'who', 'hold', 'time', 'board',
               'comp-rate', 'take-ask', 'ride-invite', 'vote-answer', 'buy', 'emote', 'rate', 'desync',
-              'loadfailed', 'ride', 'tool', 'ctx')
+              'loadfailed', 'ride', 'tool', 'ctx', 'fix', 'diag', 'cells')
 CLIENT_KINDS = ('ops', 'roster', 'h', 'deny', 'time', 'note', 'p', 'em', 'sold', 'bd', 'bd-', 'rules', 'cp', 'tk',
                 'iv', 'since', 'ruledeny', 'vote', 'pg', 'who', 'park', 'welcome', 'wait', 'reject', 'resync',
-                'rt', 'stage', 'tag', 'ride', 'denied')
+                'rt', 'stage', 'tag', 'ride', 'denied', 'sum', 'list', 'outside')
 NASTY = ('', '0', '-1', '1', '3', '1e999', '-1e999', 'nan', 'inf', '-inf', '99999999999999999999', '0x10',
          'A' * 3000, 'Ü€😀', '../../x', '..\\..\\x', 'C:\\Windows', 'pc2coop-dev.flag', 'pc2coop-inbox-1.txt',
          'P5', 'F1_2_3', 'S0_0_0', 'b1', 'b99999', '%s%n%d', '\x00', ';', ',', ':', '\n', 'host', '100', '200',

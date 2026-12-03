@@ -177,6 +177,8 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
 - **Funktion:** Kann eine fremde Änderung nicht übernommen werden, wird sie einmal wiederholt;
   sonst Hinweis und „Neu synchronisieren“ (FEAT-041).
 - **Technik:** `sync:desync|...` → `Session.Desync`, `desync`; Gast meldet dem Host `desync`.
+- **Seit 2.4.0:** Für Szenerie (`U`/`D`) gilt die Selbstheilung (FEAT-085); `desync` kommt dort
+  erst, wenn sie aufgibt. Editor-Aufrufe (`K`), Baupläne (`Y`) und Personal melden weiter `desync`.
 
 ### FEAT-077 – Hinweis auf nicht synchronisierte Werkzeuge
 - **Status:** Implemented · **Seit:** 1.6.0
@@ -280,3 +282,64 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   noch bearbeitbar (zählen weiter). Im Spiel geprüft: Baseline 870, eine Änderung an einem Baum
   außerhalb und ein neues Objekt außerhalb → `sync:fenced`, kein Fehler; ein neues Objekt
   innerhalb wird weiter gebaut.
+
+### FEAT-085 – Selbstheilung statt Neuladen
+- **Status:** Implemented · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-060, FEAT-076
+- **Funktion:** Kann ein Mitspieler eine Szenerie-Änderung auch beim zweiten Versuch nicht
+  übernehmen, holt sein Spiel den aktuellen Stand genau dieses Objekts vom Host und baut ihn ein –
+  sofort, sonst nach 10, 20 und 40 s. Erst wenn das alles nicht hilft, zeigt er „Nicht synchron“
+  (und fragt alle 2 Minuten weiter; passt es dann, verschwindet der Hinweis). Kein Neuladen des
+  ganzen Parks für ein Objekt (Sync-Grundlage S1, `docs/architecture/SYNC_GRUNDLAGE.md`).
+- **Technik:** `sync.lua`: letzter Fehlschlag einer `U`/`D`-Zeile → `sync:heal|<seq>|<gid>|<Fehler>`
+  statt `sync:desync`; `healing[gid]`, `healed(entry)` → `sync:healed|<gid>`; `Sync.Expect(gid)`.
+  `session.lua`: `Session._OnHeal`, `Session._Ask` (`Session.HEAL_DELAYS` 0/600/1200/2400 Frames,
+  danach `Session.HEAL_STUCK` 7200), `Session._HealTick` (eine Nachricht `fix|gid,…` höchstens alle
+  30 Frames, ohne Antwort nach `Session.HEAL_WAIT` noch einmal), `Session._Unstuck`. Host:
+  `Session._Fix` → `Session._StateLine` (aus `objects`, sonst aus der eigenen Welt über
+  `Sync.StateOf`, sonst `D|gid|host|0`), nur an den Fragenden; außerhalb der Grenze `outside|gid`.
+  Scheitert beim Host selbst eine Änderung eines Freundes: `Session._HostHeal` (vorher nur `U`
+  über `Session._HostRefused`, jetzt auch `D`) – sein Stand geht an alle.
+- **Besonderheiten:** Anlass: Runde des Eigners (25.11., 2.3.1) – ein `bObstructed` reichte für
+  „nicht synchron“, viermal neu geladen, dann raus. Geprüft: Unit-Tests (Sitzung mit drei Spielern,
+  sync.lua mit nachgestellter Welt); in der Testkopie `Sync.Expect` → `sync:healed`. Ein echter
+  Fehlschlag im Spiel und zwei PCs offen (Bäume dürfen sich überlappen, ein Hindernis-Fehler ließ
+  sich so nicht erzeugen).
+
+### FEAT-086 – Abgleich nach Prüfsummen
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-085, FEAT-084
+- **Funktion:** Alle 30 s vergleichen Host und Mitspieler die Szenerie je 64-m-Feld. Weicht ein Feld
+  ab, vergleicht der Mitspieler die Objekte darin und holt, was in zwei Runden hintereinander
+  abweicht oder fehlt (wie FEAT-085). So wird jede Abweichung gefunden, egal woher sie kommt
+  (Sync-Grundlage S2).
+- **Technik:** `sync.lua`: `Sync.CellSums`, `Sync.CellList`, `Sync.Settled`, `Sync.IsFenced`;
+  Hash je Objekt aus Kennung, Ressource, Ort auf 25 cm, Drehung auf 0,02 (q und −q gleich),
+  zwei 19-Bit-Hashes `a:b`, jeder Rechenschritt unter 2^24. `session.lua`: `Session._SumTick`/
+  `Session._SumNow` (Host, Nachricht `sum`), `Session._OnSum` (nicht, solange etwas unterwegs ist:
+  `Session._Unsettled`), `Session._Cells` (Host, `list`), `Session._OnList`, `Session._Suspect`
+  (zweite Runde, höchstens `Session.SUM_ASK` je Runde, nach zwei Abgleichen ohne Erfolg
+  `session:sum-ignored`), `Session._Outside`. Größe und Aussehen zählen noch nicht mit.
+- **Besonderheiten:** Testkopie (2026-12-03): Die Lua des Spiels rechnet mit 32-Bit-Gleitkomma –
+  ein 32-Bit-Hash verlor seine unteren Bits (`tests/test_cell_hash_float32.py`). Park gespeichert
+  und über den laufenden Park geladen wie für einen Beitretenden: 868 von 870 Objekten mit gleicher
+  Kennung, gleichem Feld und Hash; zwei Bäume an der Grenze wechselten die Seite (P49 nach außen,
+  P234 nach innen) – deshalb `Sync.IsFenced` beim Mitspieler und `outside` vom Host. Mit zwei
+  PCs ungeprüft.
+
+### FEAT-087 – Sync-Gesundheit und Fehler der Mitspieler im Host-Log
+- **Status:** Implemented · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-222
+- **Funktion:** Jede Minute schreiben Host und Mitspieler eine Zeile, was der Abgleich getan hat.
+  Ein Mitspieler schickt seine Sync- und Lua-Fehler, diese Zeile und wie sein voriger Spielstart
+  endete (mit Absturz-Notiz) an den Host – nach einer Runde zeigt das Log des Hosts beide Seiten
+  (Sync-Grundlage S5). Dazu ein Zähler, wie oft der Editor des Spielers in eine eingebaute fremde
+  Änderung lief (S3).
+- **Technik:** `Session._HealthLine` → `session:sync-health|…`; `Session._Diag`, `Session._DiagTick`
+  (eine `diag`-Nachricht pro Sekunde, höchstens 40 wartend), `Session.DIAG_KINDS`, Guard-Fehler
+  über `Session._guard.Init`; `Session._Masked`. Beim Host `session:peer-diag|<Name>|<Text>`.
+  DLL: Befehl `lastrun` (`pc2_last_run` in `native/report.cpp`): neuestes Log dieses Ordners außer
+  dem eigenen, Ende `clean`/`unloaded`/`abrupt`, Mod-Version, die ersten zwei `exception|`-Zeilen.
+  Beim Start fragt die Sitzung danach (`net:ready`), `session:last-run`, an den Host einmal je Host.
+  `sync.lua`: `Handlers.Overlap` in den Undo-Hüllen (`PreviewChangeList`, `CommitPreview`,
+  `CancelPreview`) → `sync:overlap`.
+- **Besonderheiten:** Testkopie: `session:last-run|26 abrupt 2.3.0 -` (der vorige Testlauf wurde
+  beendet, ohne Absturz) und `sync-health` jede Minute. Namen gehen nicht mit, nur der Text der
+  Fehler; Steam-IDs werden ersetzt.

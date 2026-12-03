@@ -109,6 +109,9 @@ der Bereich nicht, die nächste freie Nummer ab 230.
 | FEAT-082 | Ablehnung am Objekt | Implemented | unveröffentlicht |
 | FEAT-083 | Personal und Maskottchen | Implemented-Untested | 2.4.0 |
 | FEAT-084 | Nichts außerhalb der Parkgrenze abgleichen | Implemented | 2.4.0 |
+| FEAT-085 | Selbstheilung statt Neuladen | Implemented | 2.4.0 |
+| FEAT-086 | Abgleich nach Prüfsummen | Implemented-Untested | 2.4.0 |
+| FEAT-087 | Sync-Gesundheit und Fehler der Mitspieler im Host-Log | Implemented | 2.4.0 |
 
 ## Mitspieler sehen — [features/presence.md](../features/presence.md)
 

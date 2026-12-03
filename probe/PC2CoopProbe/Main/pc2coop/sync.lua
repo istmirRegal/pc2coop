@@ -59,6 +59,7 @@ local lastCmd = ""
 local lastPresence, lastPresenceFrame = nil, 0
 local raw = {}
 local D
+local healing = {}        -- gid -> true: a scenery change failed here, the host's state is asked for (S1)
 local baselineCount = -1
 local NEW_PART_RADIUS = 96
 local BASELINE_RADIUS = 6000
@@ -319,6 +320,15 @@ local localPreview            -- {changeList, token} of the player's current pre
 
 function Handlers.Paused() return task ~= nil and not ours() end
 
+-- S3 (SYNC_GRUNDLAGE.md): the player's editor previewed, committed or cancelled while a remote
+-- change was going in, from code that cannot wait. Suspected behind crashes "beim Platzieren,
+-- Bestätigen, Kopieren" (Nexus, 2.3.0); counted and logged until we know.
+local overlaps = 0
+function Handlers.Overlap(name)
+    overlaps = overlaps + 1
+    if overlaps <= 30 then emit("sync:overlap|" .. global.tostring(name) .. "|" .. overlaps) end
+end
+
 function Handlers.OnCancel(token) if not ours() then Replay.OnCancel(token); Recorder.Mark("cancel") end end
 
 function Handlers.OnLocalPreview(changeList, token)
@@ -355,12 +365,18 @@ local function installUndo()
             if h then h.WaitForRemote() end
             return h and h.Paused()
         end
+        -- A call that changes the preview while ours runs (wait() could not wait).
+        local function overlap(name)
+            local h = d.handlers
+            if h and h.Overlap and h.Paused() then global.pcall(h.Overlap, name) end
+        end
         undo.IsPreviewingChangeList = function(...)
             if wait() then return true end
             return r.IsPreviewingChangeList(...)
         end
         undo.PreviewChangeList = function(changeList, ...)
             wait()
+            overlap("preview")
             local results = global.table.pack(r.PreviewChangeList(changeList, ...))
             local h = d.handlers
             if h then global.pcall(h.OnLocalPreview, changeList, results[2]) end
@@ -368,6 +384,7 @@ local function installUndo()
         end
         undo.CommitPreview = function(token, ...)
             wait()
+            overlap("commit")
             token = resolve(token)
             local h = d.handlers
             local ok, entry = false, nil
@@ -379,6 +396,7 @@ local function installUndo()
         end
         undo.CancelPreview = function(token, ...)
             wait()
+            overlap("cancel")
             token = resolve(token)
             local h = d.handlers
             if h then global.pcall(h.OnLocalPreviewEnd, token) end
@@ -617,6 +635,103 @@ function Sync.MayUndo(isUndo)
     return true
 end
 
+-- Anti-entropy (S2, docs/architecture/SYNC_GRUNDLAGE.md) ------------------------------------
+-- Every scenery part with a session id, hashed coarsely (place 25 cm, rotation 0.02) so that
+-- engine rounding on one PC is no difference; summed per 64 m cell. Host and players compare
+-- the sums, then the objects of the cells that differ. Scale and appearance are left out for
+-- now: the PC that made a change reads them from its own hints, the others from the part.
+Sync.CELL = 64
+local sums = {}           -- part -> {print, gid, cell, a, b, hash} (cached until the fingerprint changes)
+
+-- Two 19-bit hashes ("a:b"). The game's Lua counts in 32-bit floats (24-bit mantissa; the test
+-- copy showed the low bits of a 32-bit hash lost): every step here stays below 2^24, exact on
+-- every PC. A remainder off by one from the float division is put right.
+local M1, M2 = 524287, 524269
+local function wrap(v, m)
+    v = v - global.math.floor(v / m) * m
+    if v < 0 then v = v + m elseif v >= m then v = v - m end
+    return v
+end
+
+local function hashText(text)
+    local a, b = 7, 11
+    for i = 1, #text do
+        local c = global.string.byte(text, i)
+        a = wrap(a * 31 + c, M1)
+        b = wrap(b * 29 + c, M2)
+    end
+    return a, b
+end
+
+local function hashString(a, b) return global.string.format("%.0f:%.0f", a, b) end
+
+-- "+ 0" turns -0 into 0: "%.0f" would write "-0".
+local function quant(v, step) return global.math.floor(v / step + 0.5) + 0 end
+
+local function sumOf(part)
+    local print, gid = known[part], localToGlobal[part]
+    if not print or print == "gone" or not gid then return nil end
+    local s = sums[part]
+    if s and s.print == print and s.gid == gid then return s end
+    local res, x, y, z, qx, qy, qz, qw = global.string.match(print,
+        "^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)")
+    x, y, z = global.tonumber(x), global.tonumber(y), global.tonumber(z)
+    qx, qy, qz, qw = global.tonumber(qx), global.tonumber(qy), global.tonumber(qz), global.tonumber(qw)
+    if not (x and y and z and qx and qy and qz and qw) then return nil end
+    -- q and -q are the same rotation: the one with w > 0 (or the first other part > 0).
+    local lead = global.math.abs(qw) > 1e-4 and qw or global.math.abs(qx) > 1e-4 and qx or global.math.abs(qy) > 1e-4 and qy or qz
+    if lead < 0 then qx, qy, qz, qw = -qx, -qy, -qz, -qw end
+    local key = global.string.format("%s,%s,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f", gid, res,
+        quant(x, 0.25), quant(y, 0.25), quant(z, 0.25), quant(qx, 0.02), quant(qy, 0.02), quant(qz, 0.02), quant(qw, 0.02))
+    local a, b = hashText(key)
+    s = {print = print, gid = gid, a = a, b = b, hash = hashString(a, b),
+        cell = global.string.format("%.0f_%.0f", global.math.floor(x / Sync.CELL) + 0, global.math.floor(z / Sync.CELL) + 0)}
+    sums[part] = s
+    return s
+end
+
+-- cell -> "a:b", the sums of the hashes of its objects (order-free).
+function Sync.CellSums()
+    local totals = {}
+    for part in global.pairs(known) do
+        local s = sumOf(part)
+        if s then
+            local t = totals[s.cell] or {0, 0}
+            totals[s.cell] = {wrap(t[1] + s.a, M1), wrap(t[2] + s.b, M2)}
+        end
+    end
+    local cells = {}
+    for cell, t in global.pairs(totals) do cells[cell] = hashString(t[1], t[2]) end
+    return cells
+end
+
+-- gid -> hash of the objects in one cell.
+function Sync.CellList(cell)
+    local out = {}
+    for part in global.pairs(known) do
+        local s = sumOf(part)
+        if s and s.cell == cell then out[s.gid] = s.hash end
+    end
+    return out
+end
+
+-- Nothing on its way in: a comparison now is not upset by changes still in the queue.
+function Sync.Settled() return active and task == nil and #inbound == 0 end
+
+-- An object outside the park boundary here (FEAT-084): never a divergence, it is not synced.
+-- Saving a park for a joiner moves single trees across the boundary (test copy 2026-12-03:
+-- 870 objects watched before, 869 after a save and load).
+function Sync.IsFenced(gid)
+    local part = globalToLocal[gid]
+    if not part then return false end
+    if outside[part] then return true end
+    local ok, fencedNow = global.pcall(fenced, part)
+    return ok and fencedNow == true
+end
+
+-- The session asked the host for this object: say "healed" once its line went in.
+function Sync.Expect(gid) if global.type(gid) == "string" then healing[gid] = true end end
+
 -- The object's state in this game's world: {res, p, q, s}, or nil when it is not here.
 function Sync.StateOf(gid)
     local part = globalToLocal[gid] or (global.string.sub(gid, 1, 1) == "P" and global.tonumber(global.string.sub(gid, 2)))
@@ -635,7 +750,8 @@ function Sync.SetPaused(value) paused = value == true end
 function Sync.Stats()
     local count = 0
     for _ in global.pairs(known) do count = count + 1 end
-    return {active = active, known = count, baseline = baselineCount, inbound = #inbound, lastSeq = lastSeq, cmdSent = cmdSent, lastCmd = lastCmd}
+    return {active = active, known = count, baseline = baselineCount, inbound = #inbound, lastSeq = lastSeq, cmdSent = cmdSent, lastCmd = lastCmd,
+        overlaps = overlaps}
 end
 
 -- The placement capture hook still sees scale, which the world readback cannot.
@@ -1113,6 +1229,15 @@ local function reconcile()
     end
 end
 
+-- A line went in: if its object had failed here before, it matches the host again (S1).
+local function healed(entry)
+    local f = entry and entry.fields
+    if f and (f[1] == "U" or f[1] == "D") and f[3] and healing[f[3]] then
+        healing[f[3]] = nil
+        emit("sync:healed|" .. f[3])
+    end
+end
+
 function Sync.Tick()
     frames = frames + 1
     if not wrapped then
@@ -1200,6 +1325,16 @@ function Sync.Tick()
                 task, applying, grouped = nil, false, false
                 return
             end
+            -- A scenery change (U/D): the session asks the host for its current state of that one
+            -- object and applies it (S1, SYNC_GRUNDLAGE.md) - no reload of the whole park.
+            local fields = head and head.fields
+            if fields and (fields[1] == "U" or fields[1] == "D") and fields[3] then
+                healing[fields[3]] = true
+                emit("sync:heal|" .. global.tostring(seq) .. "|" .. fields[3] .. "|" .. global.tostring(failure))
+                if inbound[1] then lastSeq = inbound[1].seq; global.table.remove(inbound, 1) end
+                task, applying, grouped = nil, false, false
+                return
+            end
             -- Dropping it means this game no longer matches the host: say so, never silently.
             emit("sync:desync|" .. global.tostring(seq) .. "|" .. global.tostring(failure))
             for _ = 1, global.math.max(1, groupSize) do
@@ -1210,11 +1345,11 @@ function Sync.Tick()
             if grouped then
                 for _ = 1, groupSize do
                     lastSeq = inbound[1].seq
-                    global.table.remove(inbound, 1)
+                    healed(global.table.remove(inbound, 1))
                 end
                 emit("sync:applied|" .. global.tostring(lastSeq))
             else
-                global.table.remove(inbound, 1)
+                healed(global.table.remove(inbound, 1))
             end
             task, applying, grouped = nil, false, false
         end
@@ -1281,13 +1416,13 @@ function Sync.Stop()
     if D and D.handlers == Handlers then D.handlers = nil end
     active, task, applying, inbound, pending, grouped = false, nil, false, {}, {}, false
     localToGlobal, globalToLocal, revision, known, scaleHint, lastSeq, wrapped = {}, {}, {}, {}, {}, 0, false
-    heldParts, remoteLocked, lastHold, activityText = {}, {}, "", nil
+    heldParts, remoteLocked, lastHold, activityText, healing = {}, {}, "", nil, {}
     shared.undoGuard = nil
     shared.dlcRefused = nil   -- this instance's callback; it would keep it alive after the park
     shared.onStaff = nil
     Crew.Reset()
     scan, queued, scanFirst, scanLast, reconcileCursor = {}, {}, 1, 0, nil
-    measure, scaleReads = {}, {}
+    measure, scaleReads, sums = {}, {}, {}
     Replay.Stop()
     Rides.Stop()
     emit("sync:not-ready")

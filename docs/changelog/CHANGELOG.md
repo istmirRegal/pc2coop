@@ -7,6 +7,13 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 
 ## 2.4.0 – 2026-11-25 (privater Testbuild)
 
+- **Synchron bleiben statt neu laden:** Kann dein Spiel eine Änderung eines Mitspielers nicht
+  übernehmen, holt es sich den Stand dieses einen Objekts vom Host, statt dass du den ganzen Park
+  neu laden musst. „Nicht synchron“ erscheint erst, wenn das auch nach mehreren Versuchen nicht klappt.
+- **Abweichungen werden gesucht:** Alle 30 Sekunden vergleichen Host und Mitspieler die Szenerie
+  Feld für Feld und gleichen an, was nicht passt – auch Dinge, die unterwegs verloren gingen.
+- **Fehlersuche mit einem Log:** Fehler der Mitspieler und wie ihr letzter Spielstart endete
+  landen im Log des Hosts (Steam-IDs ersetzt). Nach einer Runde reicht der Problembericht des Hosts.
 - **Kein Neuladen in Schleife mehr:** Bäume außerhalb der Parkgrenze werden nicht mehr abgeglichen.
   Das Spiel verschiebt manche davon selbst, und ein Freund war dadurch immer wieder „nicht mehr
   synchron“ und lud den Park neu.

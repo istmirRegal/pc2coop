@@ -363,8 +363,8 @@ end
 
 local function num(v) return global.string.format("%.9g", v) end
 
-local function upsertLine(gid)
-    local s = objects[gid]
+local function upsertLine(gid, s)
+    s = s or objects[gid]
     return global.table.concat({"U", gid, clean(s.last), global.tostring(s.rev), s.res,
         num(s.p[1]), num(s.p[2]), num(s.p[3]), num(s.q[1]), num(s.q[2]), num(s.q[3]), num(s.q[4]), num(s.s)}, "|")
         .. (s.appearance and s.appearance ~= "" and ("|" .. s.appearance) or "")
@@ -814,7 +814,7 @@ end
 -- more is kept). The host itself is not limited. Module fields: the main chunk is at its limit.
 Session._rates = {}
 Session.RATE_LIMITS = {chat = {8, 300}, board = {20, 300}, ["ride-invite"] = {2, 600}, rate = {10, 600},
-    time = {10, 300}, who = {30, 60}, ["take-ask"] = {6, 300}, staff = {40, 600}}
+    time = {10, 300}, who = {30, 60}, ["take-ask"] = {6, 300}, staff = {40, 600}, fix = {30, 600}, diag = {20, 600}, cells = {3, 900}}
 function Session._Allow(sid, kind)
     local rule = Session.RATE_LIMITS[kind]
     if not rule or sid == me then return true end
@@ -1069,12 +1069,19 @@ end
 function Session.OnSyncLine(line)
     if not role then return end
     local kind, rest = global.string.match(line, "^sync:([%a%-]+)|?(.*)$")
+    if Session.DIAG_KINDS[kind] then Session._Diag(line) end
+    if kind == "overlap" then Session._health.overlap = Session._health.overlap + 1; return end
+    if kind == "heal" or kind == "healed" then
+        Session._OnHeal(kind, rest)
+        return
+    end
     if kind == "desync" and role == "host" and Session._HostRefused(global.tonumber(global.string.match(rest, "^(%d+)")), rest) then
         return
     end
     if kind == "desync" then
         local first = desync == nil
         desync = global.string.match(rest, "^[^|]*|(.*)$") or rest
+        Session._desyncOther = true
         if first and role ~= "client" then toast("Eine Änderung konnte hier nicht übernommen werden.", "ff922b") end
         if role == "client" and hostId then send(hostId, "desync|" .. global.string.sub(clean(desync), 1, 120)) end
         return
@@ -1200,6 +1207,21 @@ local function onMessage(from, payload)
             hostChange(from, split(payload, "|"))
         elseif kind == "desync" and players[from] then
             addFeed(players[from].name .. " ist nicht mehr synchron")
+        elseif kind == "diag" and players[from] then
+            -- A player's sync errors, its health line, how its last game start ended (S5).
+            if Session._Allow(from, "diag") then
+                emit("session:peer-diag|" .. clean(players[from].name) .. "|" .. Session._Masked(global.string.sub(payload, 6)))
+            end
+        elseif kind == "cells" and players[from] then
+            -- cells|<round>|<cell>,...: these cells differ at the player's game (S2).
+            if stage == "park" and not players[from].lobby and Session._Allow(from, "cells") then
+                Session._Cells(from, split(payload, "|"))
+            end
+        elseif kind == "fix" and players[from] then
+            -- fix|<gid>,<gid>,...: the player could not apply these; it gets the host's state (S1).
+            if stage == "park" and not players[from].lobby and Session._Allow(from, "fix") then
+                Session._Fix(from, split(payload, "|")[2])
+            end
         elseif kind == "loadfailed" and players[from] then
             players[from].sending = false
             addFeed(players[from].name .. " konnte den Park nicht laden")
@@ -1232,6 +1254,12 @@ local function onMessage(from, payload)
             local lines = {}
             for line in global.string.gmatch(global.string.sub(payload, 5), "[^\n]+") do lines[#lines+1] = line end
             toGame(lines)
+        elseif kind == "sum" then
+            Session._OnSum(split(payload, "|"))
+        elseif kind == "list" then
+            Session._OnList(split(payload, "|"))
+        elseif kind == "outside" then
+            Session._Outside(split(payload, "|")[2])
         elseif kind == "roster" then
             parseRoster(payload)
         elseif kind == "h" then
@@ -1382,6 +1410,8 @@ local function requestPark()
     remember("hostPark", parkToken or "")
     seenStage = "park|" .. global.tostring(parkToken)
     transfer, progress, joinFailure, desync = {}, {}, nil, nil
+    Session._heal, Session._desyncOther = {}, nil
+    Session._suspect, Session._sumFixed, Session._lists, Session._sumIn = {}, {}, nil, nil
     emit("session:awaiting-park|" .. lobbyId .. "|" .. global.tostring(hostName))
     waiting = false
     Session._parkProgressFrame = frames
@@ -1456,6 +1486,11 @@ local function onNet(event)
         me, myName = f[2], clean(f[3])
         global.require("pc2coop.rides").SetTag(me)
         emit("session:net-ready|" .. me .. "|" .. myName)
+        net.NetCommand("lastrun")
+    elseif kind == "lastrun" then
+        -- How this PC's previous game start ended, with its crash note (DLL, S5).
+        Session._lastRun = Session._Masked(global.table.concat(f, " ", 2))
+        emit("session:last-run|" .. Session._lastRun)
     elseif kind == "report:done" or kind == "report:error" then
         Session._ReportResult(kind, f[2])
     elseif kind == "lobby:entered" then
@@ -1747,7 +1782,7 @@ end
 
 function Session.Init(logger, diagnostic, syncModule, parkManager)
     emit, net, sync, manager = logger, diagnostic, syncModule, parkManager
-    Session._guard.Init(function(line) emit(line) end, function() Session._DumpRing("first-error") end)
+    Session._guard.Init(function(line) emit(line); Session._Diag(line) end, function() Session._DumpRing("first-error") end)
     global.pcall(function() gameVersion = clean(global.api.game.GetVersionString()) end)
     if context == "park" then
         Session._callbacks = {
@@ -2774,15 +2809,22 @@ function Session._HostRefused(seq, rest)
     local line = seq and recent[seq]
     if not line then return false end
     local f = split(line, "|")
-    if f[1] ~= "U" then return false end
-    local gid = f[3]
+    if f[1] ~= "U" and f[1] ~= "D" then return false end
+    Session._HostHeal(f[3], rest)
+    return true
+end
+
+-- Host: the object as this game has it now becomes the session's state, for everyone. A change
+-- this game could not apply (U or D of a friend) is taken back; it stays where it is here.
+function Session._HostHeal(gid, rest)
     local state = sync.StateOf and sync.StateOf(gid)
-    local why = global.string.find(rest, "invalid-placement", 1, true) and "hier nicht möglich (z. B. außerhalb der Parkgrenze)" or "beim Host nicht möglich"
+    local why = global.string.find(rest or "", "invalid-placement", 1, true) and "hier nicht möglich (z. B. außerhalb der Parkgrenze)" or "beim Host nicht möglich"
     local owner = objects[gid] and objects[gid].last or "?"
     if state then
         local current = objects[gid] or {rev = 0, creator = "Park"}
         objects[gid] = {res = state.res, p = state.p, q = state.q, s = state.s, appearance = state.appearance,
             rev = current.rev + 1, last = "Host", creator = current.creator}
+        tombstones[gid] = nil
         deliver(others(me, upsertLine(gid)))
         addFeed("Änderung von " .. owner .. " zurückgenommen: " .. why)
     else
@@ -2790,7 +2832,356 @@ function Session._HostRefused(seq, rest)
         deliver(others(me, "D|" .. gid .. "|host|0"))
         addFeed("Objekt von " .. owner .. " entfernt: " .. why)
     end
-    return true
+end
+
+-- Self-healing (S1, docs/architecture/SYNC_GRUNDLAGE.md) --------------------------------
+-- A scenery change that will not go in at a player's game is not a reason to reload the whole
+-- park. The player asks the host for its current state of that one object (fix|gid,...) and
+-- applies it: at once, then after 10, 20 and 40 s. Only what still fails after that shows as
+-- "nicht synchron" (and is still asked for every 2 minutes, e.g. after what was in the way is gone).
+Session.HEAL_DELAYS = {0, 600, 1200, 2400}
+Session.HEAL_STUCK = 7200     -- frames between tries once it shows as "nicht synchron"
+Session.HEAL_WAIT = 1800      -- no answer from the host by then (lost on the way): ask again
+Session.FIX_BATCH = 48        -- objects per fix message
+Session._heal = {}            -- player: gid -> {tries, at, why, stuck}
+Session._health = {heal = 0, healed = 0, stuck = 0, fixed = 0}
+
+function Session._OnHeal(kind, rest)
+    local f = split(rest, "|")
+    if kind == "healed" then
+        local h = Session._heal[f[1]]
+        if not h then return end
+        Session._heal[f[1]] = nil
+        Session._health.healed = Session._health.healed + 1
+        if h.stuck then Session._Unstuck() end
+        return
+    end
+    -- heal|<seq>|<gid>|<failure>
+    local gid, why = f[2], global.table.concat(f, "|", 3)
+    if not gid or gid == "" or not validGid(gid) then return end
+    Session._health.heal = Session._health.heal + 1
+    if role == "host" then
+        -- Host: what this game has is the truth (ADR-003) - everyone else gets it.
+        if not Session._HostRefused(global.tonumber(f[1]), why) then Session._HostHeal(gid, why) end
+        return
+    end
+    Session._Ask(gid, why)
+end
+
+-- Player: (again) ask the host for one object - after a failure (S1) or a found divergence (S2).
+function Session._Ask(gid, why)
+    if global.type(sync.Expect) == "function" then global.pcall(sync.Expect, gid) end
+    local h = Session._heal[gid] or {tries = 0}
+    Session._heal[gid] = h
+    h.tries, h.why = h.tries + 1, why
+    local delay = Session.HEAL_DELAYS[h.tries]
+    h.at = frames + (delay or Session.HEAL_STUCK)
+    if not delay and not h.stuck then
+        h.stuck = true
+        Session._health.stuck = Session._health.stuck + 1
+        emit("session:heal-stuck|" .. gid .. "|" .. clean(why))
+        desync = why
+        if hostId then send(hostId, "desync|" .. global.string.sub(clean(why), 1, 120)) end
+    end
+end
+
+-- "Nicht synchron" goes away once every object that stuck matches the host again.
+function Session._Unstuck()
+    for _, h in global.pairs(Session._heal) do if h.stuck then return end end
+    if not Session._desyncOther then desync = nil end
+end
+
+-- Player: ask the host for the objects that are due (one message, at most every half second).
+function Session._HealTick()
+    if role ~= "client" or not hostId or memory.phase ~= "live" then return end
+    if frames - (Session._lastFix or -1000) < 30 then return end
+    local due = {}
+    for gid, h in global.pairs(Session._heal) do
+        if h.at and frames >= h.at then
+            due[#due+1] = gid
+            h.at = frames + Session.HEAL_WAIT
+            if #due >= Session.FIX_BATCH then break end
+        end
+    end
+    if #due > 0 then
+        Session._lastFix = frames
+        send(hostId, "fix|" .. global.table.concat(due, ","))
+    end
+end
+
+-- Host: the line that makes an object at a player's game what it is here - or removes it.
+function Session._StateLine(gid)
+    if objects[gid] then return upsertLine(gid) end
+    local state = not tombstones[gid] and sync.StateOf and sync.StateOf(gid)
+    if state then
+        return upsertLine(gid, {res = state.res, p = state.p, q = state.q, s = state.s,
+            appearance = state.appearance, rev = 0, last = "Host"})
+    end
+    return "D|" .. gid .. "|host|0"
+end
+
+function Session._Fix(sid, list)
+    local deliveries, outside, count = {}, {}, 0
+    for gid in global.string.gmatch(global.tostring(list or ""), "[^,]+") do
+        if count >= Session.FIX_BATCH then break end
+        if validGid(gid) then
+            count = count + 1
+            local ok, fenced = global.pcall(function() return sync.IsFenced and sync.IsFenced(gid) end)
+            if ok and fenced then
+                -- Outside the park boundary here (FEAT-084): not synced, never moved across it.
+                outside[#outside+1] = gid
+            else
+                deliveries[#deliveries+1] = {sid, Session._StateLine(gid)}
+            end
+        end
+    end
+    Session._health.fixed = Session._health.fixed + #deliveries
+    deliver(deliveries)
+    if #outside > 0 then send(sid, "outside|" .. global.table.concat(outside, ",")) end
+end
+
+-- Player: the host does not sync these (outside its park boundary): stop asking for them.
+function Session._Outside(list)
+    for gid in global.string.gmatch(global.tostring(list or ""), "[^,]+") do
+        if validGid(gid) and gid ~= "" then
+            local h = Session._heal[gid]
+            Session._heal[gid] = nil
+            Session._sumFixed[gid] = 3
+            emit("session:sum-outside|" .. gid)
+            if h and h.stuck then Session._Unstuck() end
+        end
+    end
+end
+
+-- Sync health (S5) ------------------------------------------------------------------------
+-- Both sides write what the sync did into their log every minute. A player also sends its
+-- sync errors, Lua errors, that line and how its previous game start ended (crash note of the
+-- DLL) to the host: the host's log shows every PC (owner's round 2026-12-03 - the friend's logs
+-- were not there to read). Long numbers (Steam ids) are replaced; no names are sent.
+Session.DIAG_KINDS = {["apply-error"] = true, heal = true, desync = true, ["hook-error"] = true,
+    ["dlc-missing"] = true, ["utility-skip"] = true, ["run-split"] = true, overlap = true}
+Session._diag = {}            -- player: lines waiting to go to the host
+Session._health.overlap = 0
+
+function Session._Masked(text)
+    text = global.string.gsub(global.tostring(text or ""), "[%c]", " ")
+    text = global.string.gsub(text, "%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d+", "<id>")
+    return global.string.sub(text, 1, 300)
+end
+
+function Session._Diag(text)
+    if role ~= "client" or #Session._diag >= 40 then return end
+    Session._diag[#Session._diag+1] = Session._Masked(text)
+end
+
+function Session._HealthLine()
+    local h, open = Session._health, 0
+    for _ in global.pairs(Session._heal) do open = open + 1 end
+    return global.string.format("heal=%d|healed=%d|stuck=%d|fixed=%d|open=%d|overlap=%d|desync=%s|sums=%d|cells=%d|found=%d",
+        h.heal, h.healed, h.stuck, h.fixed, open, h.overlap, desync and "1" or "0", h.sums or 0, h.cells or 0, h.found or 0)
+end
+
+function Session._DiagTick()
+    if not role then return end
+    if frames % 3600 == 0 then
+        local line = Session._HealthLine()
+        emit("session:sync-health|" .. line)
+        Session._Diag("health|" .. line)
+    end
+    if role ~= "client" or not hostId or memory.phase ~= "live" then return end
+    if Session._lastRun and Session._lastRunSent ~= hostId then
+        Session._lastRunSent = hostId
+        send(hostId, "diag|lastrun|" .. Session._lastRun)
+    elseif #Session._diag > 0 and frames - (Session._lastDiag or -1000) >= 60 then
+        Session._lastDiag = frames
+        send(hostId, "diag|" .. global.table.remove(Session._diag, 1))
+    end
+end
+
+-- Anti-entropy (S2, docs/architecture/SYNC_GRUNDLAGE.md) ------------------------------------
+-- Every 30 s the host sends its sum of the scenery per 64 m cell (sync.CellSums). A player
+-- compares it with its own; for the cells that differ it gets the host's objects there
+-- (sync.CellList) and asks for every object that differs or is missing on either side - the
+-- same fix as in S1. Only what differed in the round before too: a change still on its way is
+-- no divergence. An object that does not match after two such fixes is left alone (logged),
+-- so a difference in reading can never make the sync rebuild it every minute.
+Session.SUM_EVERY = 1800
+Session.SUM_CELLS = 16        -- cells compared object by object per round
+Session.SUM_ASK = 64          -- objects asked for per round
+Session._suspect = {}         -- player: gid -> round it differed in
+Session._sumFixed = {}        -- player: gid -> fixes found by S2
+
+function Session._Chunks(items)
+    local out, current, size = {}, {}, 0
+    for _, item in global.ipairs(items) do
+        if size + #item + 1 > 3600 and #current > 0 then
+            out[#out+1] = global.table.concat(current, ",")
+            current, size = {}, 0
+        end
+        current[#current+1] = item
+        size = size + #item + 1
+    end
+    if #current > 0 or #out == 0 then out[#out+1] = global.table.concat(current, ",") end
+    return out
+end
+
+-- Host: the round's sums to every player in the park, every 30 s.
+function Session._SumTick()
+    if role == "host" and stage == "park" and frames % Session.SUM_EVERY == 900 then Session._SumNow() end
+end
+
+function Session._SumNow()
+    local targets = {}
+    for _, sid in global.ipairs(order) do
+        local p = players[sid]
+        if sid ~= me and p and not p.lobby and not p.pending and not p.stale then targets[#targets+1] = sid end
+    end
+    if #targets == 0 or global.type(sync.CellSums) ~= "function" then return end
+    local ok, cells = global.pcall(sync.CellSums)
+    if not ok or global.type(cells) ~= "table" then return end
+    local items = {}
+    for cell, hash in global.pairs(cells) do items[#items+1] = cell .. "=" .. global.tostring(hash) end
+    global.table.sort(items)
+    local parts = Session._Chunks(items)
+    Session._sumRound = (Session._sumRound or 0) + 1
+    Session._health.sums = (Session._health.sums or 0) + 1
+    for _, sid in global.ipairs(targets) do
+        for i, text in global.ipairs(parts) do
+            send(sid, "sum|" .. Session._sumRound .. "|" .. i .. "|" .. #parts .. "|" .. text)
+        end
+    end
+end
+
+-- Host: the objects of the cells a player asks for.
+function Session._Cells(sid, f)
+    local round = global.tonumber(f[2])
+    if not round or global.type(sync.CellList) ~= "function" then return end
+    local count = 0
+    for cell in global.string.gmatch(f[3] or "", "[^,]+") do
+        if count >= Session.SUM_CELLS then break end
+        if #cell <= 24 and global.string.match(cell, "^%-?%d+_%-?%d+$") then
+            count = count + 1
+            local ok, list = global.pcall(sync.CellList, cell)
+            local items = {}
+            if ok and global.type(list) == "table" then
+                for gid, hash in global.pairs(list) do items[#items+1] = gid .. "=" .. global.tostring(hash) end
+            end
+            global.table.sort(items)
+            local parts = Session._Chunks(items)
+            for i, text in global.ipairs(parts) do
+                send(sid, "list|" .. round .. "|" .. cell .. "|" .. i .. "|" .. #parts .. "|" .. text)
+            end
+        end
+    end
+end
+
+-- A part i of n of something the host sends in pieces; true when all n are there.
+function Session._Piece(box, f, at)
+    local i, n = global.tonumber(f[at]), global.tonumber(f[at + 1])
+    if not (i and n) or n < 1 or n > 64 or i < 1 or i > n or i % 1 ~= 0 or n % 1 ~= 0 then return false end
+    if box.n and box.n ~= n then return false end
+    box.n, box.parts, box.got = n, box.parts or {}, box.got or 0
+    if box.parts[i] then return false end
+    box.parts[i], box.got = f[at + 2] or "", box.got + 1
+    return box.got == n
+end
+
+-- Something still on its way here, or an object being fetched: this round is not compared.
+function Session._Unsettled()
+    local ok, settled = global.pcall(sync.Settled)
+    if not ok or not settled then return true end
+    for _, h in global.pairs(Session._heal) do if not h.stuck then return true end end
+    return false
+end
+
+-- Player: the host's sums of one round.
+function Session._OnSum(f)
+    if role ~= "client" or memory.phase ~= "live" or global.type(sync.CellSums) ~= "function" then return end
+    local round = global.tonumber(f[2])
+    if not round then return end
+    local box = Session._sumIn
+    if not box or box.round ~= round then box = {round = round}; Session._sumIn = box end
+    if not Session._Piece(box, f, 3) then return end
+    Session._sumIn = nil
+    if Session._Unsettled() then
+        emit("session:sum|" .. round .. "|busy")
+        return
+    end
+    local host, mine = {}, nil
+    for k = 1, box.n do
+        for cell, hash in global.string.gmatch(box.parts[k], "(%-?%d+_%-?%d+)=(%d+:%d+)") do host[cell] = hash end
+    end
+    local ok, cells = global.pcall(sync.CellSums)
+    if not ok or global.type(cells) ~= "table" then return end
+    mine = cells
+    local differ, total = {}, 0
+    for cell, hash in global.pairs(host) do
+        total = total + 1
+        if mine[cell] ~= hash then differ[#differ+1] = cell end
+    end
+    for cell in global.pairs(mine) do if host[cell] == nil then differ[#differ+1] = cell end end
+    global.table.sort(differ)
+    Session._health.sums = (Session._health.sums or 0) + 1
+    Session._health.cells = #differ
+    emit("session:sum|" .. round .. "|cells=" .. total .. "|differ=" .. #differ)
+    for gid, seen in global.pairs(Session._suspect) do
+        if round - seen > 2 then Session._suspect[gid] = nil end
+    end
+    if #differ == 0 then
+        Session._suspect, Session._lists = {}, nil
+        return
+    end
+    local ask, asked = {}, {}
+    for k = 1, global.math.min(#differ, Session.SUM_CELLS) do ask[k] = differ[k]; asked[differ[k]] = {} end
+    Session._lists = {round = round, cells = asked, fixes = 0}
+    send(hostId, "cells|" .. round .. "|" .. global.table.concat(ask, ","))
+end
+
+-- Player: the host's objects in one cell; what differs twice in a row is fetched.
+function Session._OnList(f)
+    local lists = Session._lists
+    local round, cell = global.tonumber(f[2]), f[3]
+    if role ~= "client" or not lists or lists.round ~= round or not cell then return end
+    local box = lists.cells[cell]
+    if not box or box.done or not Session._Piece(box, f, 4) then return end
+    box.done = true
+    local host = {}
+    for k = 1, box.n do
+        for gid, hash in global.string.gmatch(box.parts[k], "([%w_%.%-]+)=(%d+:%d+)") do host[gid] = hash end
+    end
+    local ok, mine = global.pcall(sync.CellList, cell)
+    if not ok or global.type(mine) ~= "table" then return end
+    local found = {}
+    for gid, hash in global.pairs(host) do if mine[gid] ~= hash then found[#found+1] = gid end end
+    for gid in global.pairs(mine) do if host[gid] == nil then found[#found+1] = gid end end
+    global.table.sort(found)
+    for _, gid in global.ipairs(found) do Session._Suspect(gid, round, lists) end
+end
+
+function Session._Suspect(gid, round, lists)
+    if gid == "" or not validGid(gid) then return end
+    if global.type(sync.IsFenced) == "function" then
+        local ok, fenced = global.pcall(sync.IsFenced, gid)
+        if ok and fenced then return end
+    end
+    local seen = Session._suspect[gid]
+    if not seen or seen >= round then
+        Session._suspect[gid] = seen or round
+        return
+    end
+    Session._suspect[gid] = nil
+    local fixed = Session._sumFixed[gid] or 0
+    if fixed >= 2 then
+        if fixed == 2 then emit("session:sum-ignored|" .. gid) end
+        Session._sumFixed[gid] = 3
+        return
+    end
+    if lists.fixes >= Session.SUM_ASK then return end
+    lists.fixes = lists.fixes + 1
+    Session._sumFixed[gid] = fixed + 1
+    Session._health.found = (Session._health.found or 0) + 1
+    emit("session:sum-fix|" .. gid)
+    Session._Ask(gid, "abgleich")
 end
 
 -- Joiner: fetch the host's current park again (after a change failed to apply here).
@@ -2839,6 +3230,8 @@ function Session.Leave()
     end
     flushAuthors()
     joining, progress, desync, joinFailure, helloLobby = false, {}, nil, nil, nil
+    Session._heal, Session._desyncOther = {}, nil
+    Session._suspect, Session._sumFixed, Session._lists, Session._sumIn = {}, {}, nil, nil
     Session._starting = nil
     invited, approved, requests, confirm, waiting, joinSource = {}, {}, {}, nil, false, nil
     pings, following, whoCache, hostSilent, selfStalled, authorsFile, dirtyAuthors = {}, nil, {}, false, false, nil, {}
@@ -2932,6 +3325,9 @@ function Session.Tick()
     end
     if role then global.pcall(shareLook) end
     checkMarks()
+    Session._HealTick()
+    Session._DiagTick()
+    Session._SumTick()
     if role == "client" and memory.phase == "live" and not hostSilent and lastHostFrame > 0 and frames - lastHostFrame > 600 then
         hostSilent = true   -- the connection pill, after 30 s a question (CoopLayer.js)
     end
