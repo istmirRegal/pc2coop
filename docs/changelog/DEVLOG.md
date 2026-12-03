@@ -3,6 +3,20 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-03 – 2.4.0: Oberfläche in der Testkopie durchgesehen (P5–P7)
+
+- Testkopie, Host, zwei erfundene Mitspieler (einer mit langem Namen), Brett mit langen Einträgen,
+  alle Reiter, Markierungsmenü auf einem Eintrag und „Ändern“ daraus, nur per QA-Skript und
+  Screenshot (keine Maus/Tastatur).
+- Funde und behoben: Titel im Brett und im Markierungsmenü waren hart abgeschnitten statt mit „…“
+  (das „…“ stand an einem Element um ein `<span>` aus `keep()`; neu `keepLine`). Lange Namensschilder
+  brachen in zwei Zeilen → einzeilig, Schrift nach Länge, sonst „…“. Namensschilder lagen über dem
+  Markierungsmenü → aus, solange es offen ist. Danach erneut im Spiel geprüft. `tests/test_layout_js.py`.
+- Ohne Befund: Reiter Spieler, Verlauf, Einstellungen, Spielerleiste, Formular „Eintrag ändern“.
+- Kein Fehler: In der Testkopie (Fenster 960×540) sieht „·“ in manchen Zeilen wie „-“ aus. Das ist
+  die Auflösung (der Punkt ist dort zwei Pixel breit), keine Schriftart-Frage.
+- Offen: andere Auflösungen und UI-Skalierungen; Sichtbarkeit mit drei echten Spielern.
+
 ## 2026-11-25 – 2.4.0: Durchsicht nach Codex, Funde aus der Runde des Eigners
 
 - Codex (b15613d, 603e624) hat ohne Spieltest weitergebaut: Kabel-Replay (#3), Aussehen von

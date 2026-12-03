@@ -13,6 +13,9 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 - **Weniger Meldungen:** Hinweise wie „Laden nicht erreichbar“ oder „kein Strom“ zeigt jedes Spiel
   selbst; vom Host kommen nur noch die übrigen Meldungen, höchstens eine derselben Art alle 30 Sekunden.
 - Ein Kabel, dessen Enden ein Mitspieler nicht hat, fehlt nur bei ihm – ohne Neuladen.
+- **Sauberere Anzeige:** Lange Titel im Brett und im Markierungsmenü enden auf „…“ statt mitten im
+  Wort abgeschnitten. Namensschilder im Park bleiben einzeilig (lange Namen etwas kleiner). Über dem
+  Markierungsmenü liegen keine Namensschilder mehr.
 - Verbindungen zwischen Versorgungskomponenten werden beim Setzen und Trennen erfasst. Die anderen Spieler lösen die beiden Endpunkte in ihrem eigenen Park auf.
 - Bei Workshop-Szenerie reisen die verfügbaren Farbkanäle, Schildtexte und die gelesene Einzelteilgröße mit den Bauteilen. Ein fehlendes Workshop-Abo erfordert dafür keinen zusätzlichen Download. Benötigte Spielinhalte müssen vorhanden sein.
 - Bei einer gehaltenen Auswahl mit fehlendem Vorschaumodell bleiben die verfügbaren Geister den richtigen Objekten zugeordnet.

@@ -249,6 +249,9 @@ const trChild = (child) => (typeof child === 'string' ? tr(child) : Array.isArra
 const h = (type, props, ...children) => preact.h(type, props, ...(translator ? children.map(trChild) : children));
 // Text a player wrote (chat, board): drawn as it is, never translated ("Super" stays "Super").
 const keep = (text) => preact.h('span', null, text);
+// The same as a block of its own with a style, e.g. one line cut with "…" (only works on the
+// element that holds the text).
+const keepLine = (text, style) => preact.h('div', { style }, text);
 // The game's own UI font (same list as its style sheets).
 const FONT = 'StandardFont, StandardFont_fallback1, StandardFont_fallback2, StandardFont_fallback3, StandardFont_fallback4, '
     + 'StandardFont_fallback5, StandardFont_fallback6, StandardFont_fallback7';
@@ -928,9 +931,11 @@ class ContextMenu extends StateComponent {
         const radius = 7;
         return h('div', { style: { position: 'absolute', left: this.at.x + 'px', top: this.at.y + 'px', width: '0px', height: '0px' } },
             h('div', { style: { position: 'absolute', left: '-10rem', top: '-12.2rem', width: '20rem', display: 'flex', justifyContent: 'center' } },
-                h('div', { style: { padding: '0.15rem 0.8rem', borderRadius: '0.5rem', backgroundColor: C('accent'), color: C('whiteColor'),
-                    fontSize: '1.1rem', boxShadow: '0 0.1rem 0.2rem rgba(0, 0, 0, 0.2)', maxWidth: '20rem', whiteSpace: 'nowrap',
-                    overflow: 'hidden', textOverflow: 'ellipsis' } }, ctx.ride ? ctx.ride.name : entry ? keep(entry.title) : 'Markierung')),
+                // The text sits right in the pill (no <span>), so a long title ends in "…".
+                keepLine(ctx.ride ? ctx.ride.name : entry ? entry.title : tr('Markierung'), { padding: '0.15rem 0.8rem',
+                    borderRadius: '0.5rem', backgroundColor: C('accent'), color: C('whiteColor'), fontSize: '1.1rem',
+                    boxShadow: '0 0.1rem 0.2rem rgba(0, 0, 0, 0.2)', maxWidth: '20rem', whiteSpace: 'nowrap',
+                    overflow: 'hidden', textOverflow: 'ellipsis' })),
             items.map(([arg, icon, label], i) => {
                 const angle = i * 2 * Math.PI / items.length;
                 const on = state.hover === arg;
@@ -1504,6 +1509,8 @@ class Lobby extends StateComponent {
         // Entries (TP-17, 2.4.0): title and info on one line each (cut with "…" instead of wrapping
         // word by word beside six buttons - owner's complaint about odd line breaks), the note
         // below, the round buttons on their own line: tick, change, thumbs, who, take me there, delete.
+        // The "…" only shows on the element that holds the text itself (the game's style sheets do
+        // the same); around a <span> from keep() the title was cut off hard (test copy 2026-12-03).
         const oneLine = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
         shown.forEach((item) => out.push(h('div', { key: item.id, style: { padding: '0.3rem 0',
             borderBottomWidth: '0.05rem', borderBottomStyle: 'solid', borderBottomColor: ACCENT_A(0.15) } },
@@ -1511,7 +1518,7 @@ class Lobby extends StateComponent {
                 glyph('img/icons/' + (BOARD_ICON[item.kind] || 'clipboard') + '.svg', '1.2rem', false,
                     { marginRight: '0.5rem', flexShrink: 0, filter: C('accentText-filter') }),
                 h('div', { style: { flexGrow: 1, flexShrink: 1, minWidth: 0 } },
-                    h('div', { style: oneLine }, item.done ? '✓ ' : null, keep(item.title)),
+                    keepLine((item.done ? '✓ ' : '') + item.title, oneLine),
                     muted(BOARD_WORD[item.kind] + ' · ' + item.by + (item.assignee ? ' → ' + item.assignee : '')
                         + (item.kind === 'proposal' ? ' · ' + item.yes + ' dafür, ' + item.no + ' dagegen' : ''), oneLine))),
             item.text && h('div', { style: { fontSize: '0.9rem', margin: '0.1rem 0 0 1.7rem', opacity: item.done ? 0.55 : 1 } }, keep(item.text)),

@@ -226,7 +226,11 @@ Manager.Advance=function(self,delta)
             self.diagnostic.Write("[PC2CoopMarks] marks:filter|hidden=" .. hiddenKey .. "|ping=" .. (counts.ping or 0)
                 .. "|board=" .. (counts.board or 0) .. "|event=" .. (counts.event or 0) .. "|tags=" .. #tags)
         end
-        self.labels.Show(tags,delta)
+        -- The mark's menu sits on its spot: no tags while it is open, they were drawn over its
+        -- buttons (test copy 2026-12-03). They come back when it closes.
+        local menuOpen=false
+        global.pcall(function() menuOpen=self.session.Context and self.session.Context()~=nil end)
+        self.labels.Show(menuOpen and {} or tags,delta)
         self.viz.Update(remote,locked,colour,delta,pings)
         -- Follow another player's camera until the player moves it.
         local target=self.session.Following()

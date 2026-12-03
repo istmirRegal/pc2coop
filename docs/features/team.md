@@ -58,6 +58,10 @@ Gemeinsam planen, entscheiden, spielen. Konzept: `docs/KONZEPT.md`. Code:
   Liegt an der Stelle ein Brett-Eintrag (≤ 8 m oder sein Radius; `contextState` → `item`), bietet das
   Menü zuerst „Erledigt“/„Wieder offen“, „Ändern“ (öffnet „Planen“ mit der Zeile im Ändern-Modus;
   `planEdit`, `planEditSeq`) und „Löschen“; daneben nur „Merken“, „Kommentar“, „Vorschlag“.
+  Ein langer Titel oben im Menü und in der Liste von „Planen“ endet auf „…“ (`keepLine` in
+  `CoopLayer.js`: das „…“ wirkt nur am Element, das den Text selbst hält, nicht um ein `<span>`);
+  vorher war er hart abgeschnitten. Menü, Formular „Eintrag ändern“ und Liste in der Testkopie
+  gesehen (2026-12-03).
   „Merken“ macht die Markierung zu einer Aufgabe an dieser Stelle (Titel: Fahrgeschäft oder
   „Markierung“), die im Park als Marker steht. In „Planen“ haben alle Arten den Haken und „Ändern“
   (UI-Aktionen `board_edit`, `board_edit_end`). Test: `tests/test_ui_lua.py`.

@@ -30,6 +30,12 @@ Was ein Spieler von den anderen sieht. Code: `probe/PC2CoopProbe/Main/pc2coop/vi
   „Mitspieler in der Welt zeigen“ (UI-Aktion `labels`, `Menu.labelsEnabled`, nur auf diesem PC,
   nicht gespeichert). Aus blendet Schilder, Bodenmarke, Sichtkegel, Geist und Sperr-Färbung aus;
   die Meldung am Objekt (FEAT-082) bleibt. Vorher nur im Entwickler-Menü (F8).
+- **Seit 2.4.0:** Ein Schild bleibt einzeilig. Die Zelle des Spiels ist schmal (bei normaler
+  Schrift etwa zehn Buchstaben); längere Texte bekommen eine kleinere Schrift (bis 14 Zeichen
+  0.7em, darüber 0.6em, `sizeFor` in `DebugToolImports.js`), was dann noch nicht passt, endet auf
+  „…“. Vorher brach „Maximilian Langername“ in zwei Zeilen. Solange das Markierungsmenü offen ist
+  (`Session.Context()`), zeigt `pc2coopqa.lua` keine Schilder – sie lagen über seinen Knöpfen.
+  Geprüft in der Testkopie (2026-12-03).
 
 ### FEAT-092 – Bodenmarke und Sichtkegel
 - **Status:** Implemented · **Seit:** 1.6.0

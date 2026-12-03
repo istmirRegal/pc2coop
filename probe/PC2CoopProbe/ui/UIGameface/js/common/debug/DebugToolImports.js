@@ -17,11 +17,17 @@ function coopLog(message) {
 // labels, which stay as they are. Inline styles only: the label elements are re-used.
 // "\u2022#rrggbb Name" (labels.lua): the bullet and colour come off, the text takes the colour;
 // "\u2022 Name - word": the bullet comes off (it took a line of its own on long tags). A tag is a
-// fixed cell of the game's label atlas: long text wraps, it cannot grow (one line was cut off).
+// fixed cell of the game's label atlas: long text wrapped, it cannot grow (one line was cut off).
+// Since 2.4.0 a tag stays on one line: a longer one gets a smaller font, and what still does not
+// fit ends in "…" ("Maximilian Langername" took two lines in the test copy, 2026-12-03; at the
+// normal size only about ten letters fit).
 if (String(window.location.href).indexOf('CoasterLabels.html') >= 0) {
     const QUIET = { color: '#ffffff', backgroundColor: 'rgba(14, 33, 48, 0.6)', fontSize: '0.8em', lineHeight: '1.25rem',
         paddingLeft: '0.5rem', paddingRight: '0.5rem', borderTopLeftRadius: '0.65rem', borderTopRightRadius: '0.65rem',
-        borderBottomLeftRadius: '0.65rem', borderBottomRightRadius: '0.65rem' };
+        borderBottomLeftRadius: '0.65rem', borderBottomRightRadius: '0.65rem', whiteSpace: 'nowrap', overflow: 'hidden',
+        textOverflow: 'ellipsis', maxWidth: '100%' };
+    // Font size by length: up to 10 characters as before, up to 14 a step smaller, beyond that 0.6em.
+    const sizeFor = (text) => (text.length <= 10 ? '0.8em' : text.length <= 14 ? '0.7em' : '0.6em');
     setInterval(() => {
         try {
             const items = document.querySelectorAll('.CoasterLabelItem_root');
@@ -41,6 +47,7 @@ if (String(window.location.href).indexOf('CoasterLabels.html') >= 0) {
                 const node = item.firstChild;
                 // The bullet is only our mark: off on every tag of the mod.
                 if (node && node.nodeType === 3) node.nodeValue = tag[2];
+                item.style.fontSize = sizeFor(tag[2]);
                 item.__pc2text = item.textContent || '';
             }
         } catch (error) { /* labels keep the game's look */ }

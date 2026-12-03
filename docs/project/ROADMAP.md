@@ -14,9 +14,9 @@ falsche Optik. Grundlage: Bericht mit zwei echten PCs (GitHub-Issue #2, 2.3.0). 
 | P2 Personal | Einstellen, Versetzen und Entlassen von Personal und Maskottchen. | Empfang im Testpark geprüft. Zonen werden beim Versetzen aus der Position bestimmt. Dienstpläne und selbstständige Bewegungen sind offen. |
 | P3 Betrieb | Zusätzliche Laden-, Licht-, Personal- und Stationsoptionen. | Lua-Regressionstests. Der Vergleich von Betriebszuständen in einer laufenden Dreiergruppe steht aus. |
 | P4 Stabilität | Arbeit nach einem Bauvorgang auf Frames verteilen; nichts außerhalb der Parkgrenze abgleichen (FEAT-084, Neulade-Schleife aus der Runde vom 25.11.); Parkmeldungen gefiltert; fehlende Kabelenden ohne Neuladen. | Grenze im Spiel geprüft, Rest automatisch. Lange Sitzung mit drei Steam-Konten offen. |
-| P5 Pings | Standort als Aufgabe merken, Bretteintrag am Marker öffnen, ändern, abhaken oder löschen. | Menü im Spiel gesehen. Formularlogik getestet. Visuelle Abnahme des Formulars offen. |
+| P5 Pings | Standort als Aufgabe merken, Bretteintrag am Marker öffnen, ändern, abhaken oder löschen. | Menü und Formular „Eintrag ändern“ in der Testkopie gesehen (2026-12-03), lange Titel mit „…“. Mit echter Maus offen. |
 | P6 Mitspieler | Anzeige von Namen, Position und gehaltenen Objekten. | Gemischte Auswahl und fehlende Vorschaumodelle in Lua getestet. Sichtbarkeit in dicht bebauten Parks mit drei Spielern offen. |
-| P7 Oberfläche | Eigene Aktionszeile und Bearbeitungsformular im Planungsreiter. | Prüfung aller Reiter, Auflösungen und UI-Skalierungen im Spiel offen. |
+| P7 Oberfläche | Eigene Aktionszeile und Bearbeitungsformular im Planungsreiter; einzeilige Titel und Namensschilder, keine Schilder über dem Markierungsmenü. | Alle Reiter in der Testkopie (960×540) geprüft. Andere Auflösungen und UI-Skalierungen offen. |
 
 GitHub #3 und #4 gehören zum privaten Testpaket. Kabel setzen und trennen sowie Workshop-Szenerie ohne Abo sind als Regressionen erfasst. Abnahme mit echten Steam-Gästen bleibt offen.
 
