@@ -3,9 +3,14 @@
 -- takes so that its own park matches it. Events (time, K lines) still go out at once; the
 -- picture catches what got lost or happened only at the host (breakdowns, repairs).
 -- Wire, host -> player (session.lua sends, validates, applies):
---   st|<paused 0/1>|<speed 1-3>|<park open 0/1>|<hour>|<day>|<guests>
+--   st|<paused 0/1>|<speed 1-3>|<park open 0/1>|<hour>|<day>|<guests>|<year>|<month>|<day of month>|<part of the day>
 --   rs|<i>|<n>|<key>:<o|c|t><broken 0/1>:<condition 0-100>,...   rides, n pieces of at most 3600 characters
--- Rides are named by their shared id (Sync.RideKey: F<x>_<y>_<z>, decimetres).
+--   fs|<i>|<n>|<gid>:<open 0/1>,...   facilities (shops, toilets, ...), since Phase C
+-- Rides are named by their shared id (Sync.RideKey: F<x>_<y>_<z>, decimetres), facilities by
+-- their scenery id (Sync.EntityToGid).
+-- Phase C (2026-12-04, test copy, a pizza stand): facilities GetAllFacilityEntityIDs/IsOpen/
+-- CanBeOpened/SetOpen, park GetTimeOfMonth with Year/Month/Day/Prop, the sandbox guest cap.
+-- Not called on purpose: api.time.GetTimeScaleRate without arguments took the test copy down.
 -- Every game call is in pcall and was tried in the test copy (2026-12-03, a teacups ride):
 -- rides IsOpen/IsTesting/GetAllRides/GetStationsForRide, ridestation IsBrokenDown/
 -- GetMaintenanceLevel/RequestBreakdown/SetMaintenanceLevel, attractions Open/Close/Test,
@@ -18,10 +23,18 @@ local World = global.require("pc2coop.world")
 State.MAX_RIDES = 400
 State.WEAR_STEP = 10      -- condition points apart before a player's ride is set to the host's
 State.BREAK_AGAIN = 1200  -- frames: a ride broken here for the host is not broken again sooner
+State.MAX_FACILITIES = 600
+State.FACILITY_AGAIN = 1800  -- frames: a facility set here for the host is not set again sooner
+State.CLOCK_BEHIND = 0.01    -- part of a day this game may be behind before it catches up
+State.CLOCK_CAUGHT = 0.002   -- ... and how close it gets before it stops
 
 local rideKey = function() return nil end
+local facilityGid = function() return nil end
 
-function State.Init(toKey) rideKey = toKey or rideKey end
+function State.Init(toKey, toGid)
+    rideKey = toKey or rideKey
+    facilityGid = toGid or facilityGid
+end
 
 local function apis() return global.api.world.GetWorldAPIs() end
 
@@ -44,10 +57,11 @@ local function stationsOf(ride)
 end
 
 -- Every ride of this game: key -> {entity, stations, status "o"/"c"/"t", broken, condition 0-100}.
+-- nil when the list cannot be read: "no rides" would make the others remove theirs.
 function State.Rides()
     local out = {}
     local ok, list = global.pcall(function() return apis().rides:GetAllRides() end)
-    if not ok or global.type(list) ~= "table" then return out end
+    if not ok or global.type(list) ~= "table" then return nil end
     local w = apis()
     local n = 0
     for _, ride in global.pairs(list) do
@@ -70,10 +84,39 @@ function State.Rides()
     return out
 end
 
--- The local picture: time, park open, clock, guests, rides.
+-- Every facility of this game: gid -> {entity, open}.
+function State.Facilities()
+    local out, n = {}, 0
+    local ok, list = global.pcall(function() return apis().facilities:GetAllFacilityEntityIDs() end)
+    if not ok or global.type(list) ~= "table" then return out end
+    local w = apis()
+    for _, entity in global.pairs(list) do
+        local gid = global.type(entity) == "number" and n < State.MAX_FACILITIES and facilityGid(entity) or nil
+        if global.type(gid) == "string" and #gid <= 64 and global.string.match(gid, "^[%w_%.%-]+$") then
+            local okO, open = global.pcall(function() return w.facilities:IsOpen(entity) end)
+            if okO then
+                n = n + 1
+                out[gid] = {entity = entity, open = open == true}
+            end
+        end
+    end
+    return out
+end
+
+-- The park's clock: year, month, day of the month and the part of the day gone.
+function State.Clock()
+    local ok, y, m, d, p = global.pcall(function()
+        local t = apis().park:GetTimeOfMonth()
+        return t:Year(), t:Month(), t:Day(), t:Prop()
+    end)
+    if ok and global.type(y) == "number" and global.type(p) == "number" then return {year = y, month = m, day = d, prop = p} end
+    return nil
+end
+
+-- The local picture: time, park open, clock, guests, rides, facilities.
 function State.Read()
     local paused, speed = World.Time()
-    local s = {paused = paused, speed = speed, rides = State.Rides()}
+    local s = {paused = paused, speed = speed, rides = State.Rides(), facilities = State.Facilities(), clock = State.Clock()}
     global.pcall(function() s.open = apis().park:IsParkOpenForGuests() == true end)
     global.pcall(function() s.hour, s.day = apis().park:GetTimeOfDayActual(), apis().park:GetParkDay() end)
     global.pcall(function() s.guests = apis().guests:GetNumGuests() end)
@@ -85,15 +128,26 @@ local function whole(v) v = global.tonumber(v); return v and global.string.forma
 
 -- Host: the picture as wire lines (st first, then the rides in pieces).
 function State.Lines(s, chunks)
+    local c = s.clock
     local lines = {"st|" .. flag(s.paused) .. "|" .. whole(s.speed) .. "|" .. flag(s.open) .. "|" .. whole(s.hour)
-        .. "|" .. whole(s.day) .. "|" .. whole(s.guests)}
+        .. "|" .. whole(s.day) .. "|" .. whole(s.guests) .. "|" .. (c and (whole(c.year) .. "|" .. whole(c.month) .. "|"
+        .. whole(c.day) .. "|" .. global.string.format("%.6f", c.prop)) or "-|-|-|-")}
     local items = {}
     for key, r in global.pairs(s.rides or {}) do
         items[#items+1] = key .. ":" .. r.status .. (r.broken and "1" or "0") .. ":" .. whole(r.condition)
     end
     global.table.sort(items)
-    local parts = chunks(items)
-    for i, text in global.ipairs(parts) do lines[#lines+1] = "rs|" .. i .. "|" .. #parts .. "|" .. text end
+    if s.rides then
+        local parts = chunks(items)
+        for i, text in global.ipairs(parts) do lines[#lines+1] = "rs|" .. i .. "|" .. #parts .. "|" .. text end
+    end
+    local open = {}
+    for gid, f in global.pairs(s.facilities or {}) do open[#open+1] = gid .. ":" .. (f.open and "1" or "0") end
+    global.table.sort(open)
+    if #open > 0 then
+        local parts = chunks(open)
+        for i, text in global.ipairs(parts) do lines[#lines+1] = "fs|" .. i .. "|" .. #parts .. "|" .. text end
+    end
     return lines
 end
 
@@ -111,7 +165,72 @@ function State.ParseHead(f)
     if speed and speed >= 1 then s.speed = speed end
     if f[4] == "0" or f[4] == "1" then s.open = f[4] == "1" end
     s.hour, s.day, s.guests = count(f[5], 48), count(f[6], 1e6), count(f[7], 1e6)
+    local y, m, d, p = count(f[8], 1e4), count(f[9], 100), count(f[10], 100), global.tonumber(f[11])
+    if y and m and d and p and p == p and p >= 0 and p <= 1 then s.clock = {year = y, month = m, day = d, prop = p} end
     return s
+end
+
+-- How far this game's clock is behind the host's, in days (negative: ahead); nil when the
+-- two are in another month (a day count across months is not known here).
+function State.ClockBehind(host, here)
+    if not host or not here or host.year ~= here.year or host.month ~= here.month then return nil end
+    return (host.day + host.prop) - (here.day + here.prop)
+end
+
+-- The speed this game runs at: the host's, one step faster while the clock is behind.
+-- catching: it was catching up already (it goes on until it is close).
+function State.Speed(hostSpeed, behind, catching)
+    if not behind then return hostSpeed, false end
+    local catch = behind > State.CLOCK_BEHIND or (catching and behind > State.CLOCK_CAUGHT)
+    if catch and hostSpeed < 3 then return hostSpeed + 1, true end
+    return hostSpeed, false
+end
+
+-- Player: facility entries of an fs line, checked; gid -> open.
+function State.ParseFacilities(text)
+    local out, n = {}, 0
+    for item in global.string.gmatch(global.tostring(text or ""), "[^,]+") do
+        local gid, open = global.string.match(item, "^([%w_%.%-]+):([01])$")
+        if gid and #gid <= 64 and n < State.MAX_FACILITIES then
+            n = n + 1
+            out[gid] = open == "1"
+        end
+    end
+    return out
+end
+
+-- Steps for facilities whose open state differs. tried: gid -> frame this game last set it.
+function State.FacilitySteps(host, here, hold, tried, now)
+    local steps = {}
+    if hold then return steps end
+    local gids = {}
+    for gid in global.pairs(host) do gids[#gids+1] = gid end
+    global.table.sort(gids)
+    for _, gid in global.ipairs(gids) do
+        local f = here[gid]
+        if f and f.open ~= host[gid] and (not tried[gid] or now - tried[gid] >= State.FACILITY_AGAIN) then
+            steps[#steps+1] = {"facility", gid, f, host[gid]}
+        end
+    end
+    return steps
+end
+
+-- The guest cap that follows the host's guests: a tenth more, in steps of ten, at least 50.
+function State.GuestCap(hostGuests)
+    return global.math.max(50, global.math.ceil(hostGuests * 1.1 / 10) * 10)
+end
+
+function State.SetGuestCap(cap)
+    local ok, failure = global.pcall(function()
+        local environment = global.api.world.GetScript(global.api.world.GetActive()).tEnvironment
+        local sandbox = environment:RequireInterface("Interfaces.ISandboxSettingsManager")
+        local settings = sandbox:GetCurrentSandboxSettings()
+        if settings.nGuestCap == cap then return end
+        settings.nGuestCap = cap
+        sandbox:SetSandboxSettings(settings)
+    end)
+    State.QuietBreakdowns()   -- the sandbox settings may have reset them
+    return ok, failure
 end
 
 -- Player: ride entries of an rs line, checked; key -> {status, broken, condition}.
@@ -191,6 +310,11 @@ function State.Apply(step)
             for _, s in global.ipairs(step[3].stations) do w.ridestation:SetMaintenanceLevel(s, level) end
         elseif kind == "status" then
             raw("attractions", STATUS[step[4]])(w.attractions, step[3].entity)
+        elseif kind == "facility" then
+            local entity = step[3].entity
+            -- Opening fails quietly where the game cannot open it (no path): said, not retried at once.
+            if step[4] and w.facilities:CanBeOpened(entity) ~= true then global.error("cannot-open") end
+            raw("facilities", "SetOpen")(w.facilities, entity, step[4])
         end
     end)
 end

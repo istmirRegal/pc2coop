@@ -325,7 +325,7 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   P234 nach innen) – deshalb `Sync.IsFenced` beim Mitspieler und `outside` vom Host. Mit zwei
   PCs ungeprüft.
 
-### FEAT-088 – Zustandsbild vom Host (Pause, Park offen, Pannen, Status)
+### FEAT-088 – Zustandsbild vom Host (Pause, Park offen, Pannen, Status, Läden, Uhr, Gäste)
 - **Status:** Implemented · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-085
 - **Funktion:** Alle 2 s schickt der Host ein Bild seines laufenden Parks: Pause und Tempo, ob
   der Park offen ist, und für jedes Fahrgeschäft Status (offen, zu, Test), Panne und Zustand.
@@ -347,6 +347,21 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   ließ die Testkopie abstürzen – solche Aufrufe nutzt die Mod nicht. Mit Pannen aus in der
   Sandbox wirkt `RequestBreakdown` nicht, Ausschalten repariert alles; daher Häufigkeit 0.
   Bahnen mit mehreren Stationen (Achterbahnen) ungeprüft, nur Teetassen.
+- **Phase C (2026-12-04):** Einrichtungen (Läden, Toiletten …) sind im Bild (`fs`):
+  offen/zu wie beim Host, geöffnet nur, wo das Spiel es kann (`CanBeOpened`), dieselbe
+  Einrichtung nicht öfter als alle 30 s (`State.FacilitySteps`, `State.Facilities`). Die Uhr
+  (`State.Clock`: Jahr, Monat, Tag, Anteil des Tages) lässt sich nicht stellen; wer hinterher ist
+  (Ladezeit beim Beitreten), läuft eine Tempostufe schneller, bis er auf 0,002 Tage heran ist
+  (`State.ClockBehind`, `State.Speed`, ab 0,01 Tage). Die Gästegrenze der Sandbox folgt der
+  Gästezahl des Hosts mit einem Zehntel Luft (`State.GuestCap`, `State.SetGuestCap`, höchstens alle
+  30 s). Testkopie: Bild mit Uhr und Pizzastand, ein Stand ohne Weg wird nicht erzwungen
+  geöffnet (`cannot-open`), Gästegrenze gesetzt und gelesen. Ob die Grenze die Gäste im Park
+  wirklich hält, ließ sich im leeren Testpark nicht sehen (alle Gäste vor dem Eingang).
+  `api.time.GetTimeScaleRate` ohne Argumente ließ die Testkopie abstürzen – die Mod nutzt es nicht.
+  Pools bleiben bei den Ereignissen (kein Pool im Testpark). Feuerwerk und Shows: Aufrufe
+  gefunden (`sequence`: `GetAllSequences`, `GetIsTriggerSequenceRunningAndCurrentTime`,
+  `PlayTriggerSequence`, `StopTriggerSequence`), aber ohne Show im Testpark nicht prüfbar – nicht
+  eingebaut, weil ungeprüfte Spielaufrufe das Spiel beenden können.
 
 ### FEAT-089 – Abgleich von Fahrgeschäften und Personal
 - **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088, FEAT-083

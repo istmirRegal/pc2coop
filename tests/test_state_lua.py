@@ -32,8 +32,16 @@ function P:IsParkOpenForGuests() return parkOpen end
 function P:SetParkOpenForGuests(v) log("recorded park " .. tostring(v)) end
 function P:GetTimeOfDayActual() return 8 end
 function P:GetParkDay() return 3 end
+function P:GetTimeOfMonth() return {Year = function() return 1 end, Month = function() return 3 end,
+    Day = function() return 2 end, Prop = function() return 0.25 end} end
+facilities = {}   -- entity -> {gid, open, can}
+local F = {}
+function F:GetAllFacilityEntityIDs() local out = {} for e in pairs(facilities) do out[#out+1] = e end table.sort(out) return out end
+function F:IsOpen(e) return facilities[e].open end
+function F:CanBeOpened(e) return facilities[e].can end
+function F:SetOpen(e, v) log("recorded facility " .. e) end
 parkOpen = true
-api = {world = {GetWorldAPIs = function() return {rides = R, ridestation = S, attractions = A, park = P,
+api = {world = {GetWorldAPIs = function() return {rides = R, ridestation = S, attractions = A, park = P, facilities = F,
     guests = {GetNumGuests = function() return 55 end}} end}}
 -- replay.lua keeps the game's own functions; recorded ones must not be used for repairs.
 package.preload["pc2coop.replay"] = function() return {Raw = function(name)
@@ -61,7 +69,7 @@ class StateTests(unittest.TestCase):
             self.lua.eval('function(n, s) package.preload["pc2coop." .. n] = function() return assert(load(s, n, "t", _G))() end end')(name, source)
         self.lua.execute('state = require("pc2coop.state")')
         # Shared ride ids as sync.lua makes them: F<x>_<y>_<z> in decimetres.
-        self.lua.execute('state.Init(function(e) return "F" .. rides[e].x .. "_0_100" end)')
+        self.lua.execute('state.Init(function(e) return "F" .. rides[e].x .. "_0_100" end, function(e) return facilities[e] and facilities[e].gid end)')
 
     def ride(self, entity, x, status='c', broken=False, level=1.0):
         self.lua.execute(f'rides[{entity}] = {{x = {x}, status = "{status}", broken = {str(broken).lower()}, level = {level}}}')
@@ -78,7 +86,15 @@ class StateTests(unittest.TestCase):
         self.ride(10, 50, 'o', level=0.734)
         self.ride(11, 80, 't')
         self.ride(12, 120, 'c', broken=True, level=0.2)
-        self.assertEqual(self.lines(), ['st|0|1|1|8|3|55', 'rs|1|1|F120_0_100:c1:20,F50_0_100:o0:73,F80_0_100:t0:100'])
+        self.lua.execute('facilities[30] = {gid = "P77", open = true, can = true}; facilities[31] = {gid = "g-shop", open = false, can = true}')
+        self.assertEqual(self.lines(), ['st|0|1|1|8|3|55|1|3|2|0.250000', 'rs|1|1|F120_0_100:c1:20,F50_0_100:o0:73,F80_0_100:t0:100',
+                                        'fs|1|1|P77:1,g-shop:0'])
+
+    def test_a_ride_list_that_cannot_be_read_is_not_sent_as_empty(self):
+        self.ride(10, 50, 'o')
+        self.lua.execute('api.world.GetWorldAPIs().rides.GetAllRides = function() error("not now") end')
+        self.assertEqual([line for line in self.lines() if line.startswith('rs|')], [])
+        self.assertIsNone(self.lua.eval('state.Rides()'))
 
     def test_lines_from_the_network_are_checked(self):
         head = self.lua.eval('function(t) local f = {} for x in (t .. "|"):gmatch("([^|]*)|") do f[#f+1] = x end return state.ParseHead(f) end')
@@ -131,6 +147,37 @@ class StateTests(unittest.TestCase):
     def test_a_players_game_keeps_breakdowns_but_none_of_its_own(self):
         self.assertTrue(self.lua.eval('state.QuietBreakdowns()'))
         self.assertEqual(self.calls(), ['rate 0', 'chance 0'])
+
+    def test_the_clock_catches_up_one_speed_step_faster_and_stops_when_close(self):
+        speed = self.lua.eval('function(s, b, c) local x, y = state.Speed(s, b, c) return x, y end')
+        behind = self.lua.eval('function(h, m) return state.ClockBehind(h, m) end')
+        host = self.lua.eval('{year = 1, month = 3, day = 2, prop = 0.30}')
+        self.assertAlmostEqual(behind(host, self.lua.eval('{year = 1, month = 3, day = 2, prop = 0.25}')), 0.05)
+        self.assertIsNone(behind(host, self.lua.eval('{year = 1, month = 2, day = 30, prop = 0.9}')))
+        self.assertEqual(speed(1, 0.05, False), (2, True))
+        self.assertEqual(speed(1, 0.005, True), (2, True), 'goes on until it is close')
+        self.assertEqual(speed(1, 0.001, True), (1, False))
+        self.assertEqual(speed(1, 0.005, False), (1, False))
+        self.assertEqual(speed(3, 0.5, False), (3, False), 'nothing is faster than the fastest')
+        self.assertEqual(speed(2, None, False), (2, False))
+
+    def test_facilities_follow_the_host_and_a_shut_one_is_not_forced(self):
+        self.lua.execute('facilities[30] = {gid = "P77", open = false, can = true}; facilities[31] = {gid = "P78", open = true, can = false}')
+        self.lua.execute('host = state.ParseFacilities("P77:1,P78:0,P99:1,bad|x:1,P1:2")')
+        steps = self.lua.eval('state.FacilitySteps(host, state.Facilities(), false, {}, 0)')
+        self.assertEqual([(s[1], s[2], s[4]) for s in steps.values()], [('facility', 'P77', True), ('facility', 'P78', False)])
+        self.assertEqual(len(self.lua.eval('state.FacilitySteps(host, state.Facilities(), true, {}, 0)')), 0)
+        self.assertEqual(len(self.lua.eval('state.FacilitySteps(host, state.Facilities(), false, {P77 = 100, P78 = 100}, 200)')), 0)
+        self.lua.execute('for _, s in ipairs(state.FacilitySteps(host, state.Facilities(), false, {}, 0)) do state.Apply(s) end')
+        self.assertEqual(self.calls(), ['raw SetOpen 30', 'raw SetOpen 31'])
+        self.lua.execute('facilities[30].can = false')
+        ok, failure = self.lua.eval('state.Apply(state.FacilitySteps(host, state.Facilities(), false, {}, 0)[1])')
+        self.assertFalse(ok)
+        self.assertIn('cannot-open', failure)
+
+    def test_the_guest_cap_follows_the_host_with_room(self):
+        cap = self.lua.eval('state.GuestCap')
+        self.assertEqual((cap(0), cap(40), cap(1000), cap(1234)), (50, 50, 1100, 1360))
 
     def test_a_failing_game_call_is_reported_not_raised(self):
         self.ride(10, 50, 'o')

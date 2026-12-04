@@ -3,6 +3,19 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-04 – 2.4.0: Sync-Grundlage Phase C (Läden, Uhr, Gäste)
+
+- Testkopie: Pizzastand (`Facility_Shops_Vending_PizzaPen`) als Szenerie-Zeile gesetzt –
+  `facilities:IsOpen/CanBeOpened/SetOpen` sicher, `Sync.EntityToGid` liefert die Szenerie-Kennung.
+  `park:GetTimeOfMonth()` mit `Year/Month/Day/Prop` sicher; kein Setzer für die Uhr,
+  `park:UpdateTime` ruft das Spiel nicht aus Lua. `api.time.GetTimeScaleRate()` ohne Argumente:
+  Absturz der Testkopie. Sandbox-Gästegrenze setzbar.
+- Gebaut: `fs` im Zustandsbild, Uhr einholen mit einer Tempostufe mehr, Gästegrenze folgt dem
+  Host; eine unlesbare Fahrgeschäft-Liste geht nie als leer raus (sonst würden Mitspieler ihre
+  Fahrgeschäfte entfernen lassen).
+- Nicht gebaut: Feuerwerk/Shows (keine Show im Testpark, Aufrufe ungeprüft), Pools im Bild,
+  Gelände/Wasser in den Prüfsummen.
+
 ## 2026-12-03 – 2.4.0: Sync-Grundlage Phase B (Zustandsbild, Fahrgeschäfte, Personal)
 
 - Forschung in der Testkopie: Lua-API-Listen (`package.loaded["game::luascript::api::…"]`),

@@ -271,7 +271,8 @@ Hauptcode: `probe/PC2CoopProbe/Main/pc2coop/session.lua` (Rolle, Nachrichten, Zu
 - **Seit 2.4.0:** Pannen bleiben an (abgeschaltet repariert das Spiel sofort alle Fahrgeschäfte),
   aber ihre Häufigkeit ist null (`State.QuietBreakdowns`); die Pannen des Hosts kommen über das
   Zustandsbild (FEAT-088). Personal kündigt beim Mitspieler nicht von selbst
-  (`bEnableStaffQuiting`), der Abgleich folgt dem Host (FEAT-089).
+  (`bEnableStaffQuiting`), der Abgleich folgt dem Host (FEAT-089). Die Gästegrenze
+  (`nGuestCap`) folgt der Gästezahl des Hosts (FEAT-088).
 
 ### FEAT-049 – Nach einem Verbindungsabbruch wieder dabei
 - **Status:** Implemented · **Seit:** 2.4.0

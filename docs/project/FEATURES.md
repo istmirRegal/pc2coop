@@ -113,7 +113,7 @@ der Bereich nicht, die nächste freie Nummer ab 230.
 | FEAT-085 | Selbstheilung statt Neuladen | Implemented | 2.4.0 |
 | FEAT-086 | Abgleich nach Prüfsummen | Implemented-Untested | 2.4.0 |
 | FEAT-087 | Sync-Gesundheit und Fehler der Mitspieler im Host-Log | Implemented | 2.4.0 |
-| FEAT-088 | Zustandsbild vom Host (Pause, Park offen, Pannen, Status) | Implemented | 2.4.0 |
+| FEAT-088 | Zustandsbild vom Host (Pause, Park offen, Pannen, Status, Läden, Uhr, Gäste) | Implemented | 2.4.0 |
 | FEAT-089 | Abgleich von Fahrgeschäften und Personal | Implemented-Untested | 2.4.0 |
 
 ## Mitspieler sehen — [features/presence.md](../features/presence.md)

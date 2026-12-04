@@ -16,6 +16,9 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
   Zustand seines Parks. Bricht beim Host ein Fahrgeschäft zusammen, steht es bei allen still,
   und wenn sein Mechaniker es repariert, läuft es überall wieder. Pause, Tempo, Park öffnen und
   schließen sowie offen/zu/Testbetrieb jedes Fahrgeschäfts gleichen sich ebenso an.
+- **Läden, Uhrzeit und Gäste:** Läden und andere Einrichtungen sind bei allen offen oder zu wie
+  beim Host. Wer nach dem Beitreten mit der Parkuhr hinterher ist, läuft kurz eine Stufe
+  schneller, bis die Uhr aufgeholt hat. Die Gästezahl folgt ungefähr der des Hosts.
 - **Fehlende Fahrgeschäfte und Personal kommen nach:** Fehlt dir ein Fahrgeschäft des Hosts,
   schickt er es dir noch einmal; Personal, das beim Host gekündigt hat, geht auch bei dir.
 - **Nach einem Verbindungsabbruch wieder dabei:** Dein Spiel meldet sich selbst wieder beim

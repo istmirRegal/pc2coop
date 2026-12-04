@@ -1284,6 +1284,8 @@ local function onMessage(from, payload)
             Session._OnRides(split(payload, "|"))
         elseif kind == "crew" then
             Session._OnCrew(split(payload, "|"))
+        elseif kind == "fs" then
+            Session._OnFacilities(split(payload, "|"))
         elseif kind == "sum" then
             Session._OnSum(split(payload, "|"))
         elseif kind == "list" then
@@ -1445,7 +1447,7 @@ local function requestPark()
     Session._suspect, Session._sumFixed, Session._lists, Session._sumIn = {}, {}, nil, nil
     Session._hostState, Session._broke, Session._hold = nil, {}, {}
     Session._ResetChecks()
-    Session._loadedAt = nil
+    Session._loadedAt, Session._catching, Session._cap, Session._capAt, Session._facilityTried = nil, nil, nil, nil, {}
     emit("session:awaiting-park|" .. lobbyId .. "|" .. global.tostring(hostName))
     waiting = false
     Session._parkProgressFrame = frames
@@ -1819,7 +1821,7 @@ end
 
 function Session.Init(logger, diagnostic, syncModule, parkManager)
     emit, net, sync, manager = logger, diagnostic, syncModule, parkManager
-    Session._State.Init(sync and sync.RideKey)
+    Session._State.Init(sync and sync.RideKey, sync and sync.EntityToGid)
     Session._guard.Init(function(line) emit(line); Session._Diag(line) end, function() Session._DumpRing("first-error") end)
     global.pcall(function() gameVersion = clean(global.api.game.GetVersionString()) end)
     if context == "park" then
@@ -3020,8 +3022,9 @@ function Session._HealthLine()
     local host = Session._hostState or {}
     return global.string.format("heal=%d|healed=%d|stuck=%d|fixed=%d|open=%d|overlap=%d|desync=%s|sums=%d|cells=%d|found=%d",
         h.heal, h.healed, h.stuck, h.fixed, open, h.overlap, desync and "1" or "0", h.sums or 0, h.cells or 0, h.found or 0)
-        .. global.string.format("|state=%d|clock=%s/%s|guests=%s/%s|crew=%d|rides=%d", h.state or 0, global.tostring(host.hour or "-"),
-        global.tostring(h.hour or "-"), global.tostring(host.guests or "-"), global.tostring(h.guests or "-"), h.crew or 0, h.rides or 0)
+        .. global.string.format("|state=%d|clock=%s/%s|guests=%s/%s|crew=%d|rides=%d|behind=%s", h.state or 0, global.tostring(host.hour or "-"),
+        global.tostring(h.hour or "-"), global.tostring(host.guests or "-"), global.tostring(h.guests or "-"), h.crew or 0, h.rides or 0,
+        h.behind and global.string.format("%.4f", h.behind) or "-")
 end
 
 function Session._DiagTick()
@@ -3239,6 +3242,7 @@ Session._hold, Session._broke = {}, {}
 function Session._NoteCommand(rest)
     if global.string.find(rest or "", "attractions.", 1, true) then Session._hold.rides = frames end
     if global.string.find(rest or "", "park.SetParkOpenForGuests", 1, true) then Session._hold.park = frames end
+    if global.string.find(rest or "", "facilities.SetOpen", 1, true) then Session._hold.facilities = frames end
 end
 
 function Session._HeldBack(what)
@@ -3273,9 +3277,30 @@ function Session._OnState(f)
     Session._hostState = host
     local here = Session._State.Read()
     Session._health.hour, Session._health.guests = here.hour, here.guests
-    if host.paused ~= nil and host.speed and here.paused ~= nil and not Session._HeldBack("time")
-        and (host.paused ~= here.paused or host.speed ~= here.speed) then
-        Session._StateStep({"time", host.paused, host.speed})
+    -- A player that loaded the park later runs behind the host's clock (Phase C): one speed
+    -- step faster until it is close. Paused, nothing moves anyway.
+    local behind = Session._State.ClockBehind(host.clock, here.clock)
+    Session._health.behind = behind
+    local speed, catching = host.speed, false
+    if host.speed and not host.paused then
+        speed, catching = Session._State.Speed(host.speed, behind, Session._catching)
+    end
+    if catching ~= (Session._catching or false) then
+        emit("session:clock|" .. (catching and "catch-up" or "even") .. "|" .. global.string.format("%.4f", behind or 0))
+    end
+    Session._catching = catching
+    if host.paused ~= nil and speed and here.paused ~= nil and not Session._HeldBack("time")
+        and (host.paused ~= here.paused or speed ~= here.speed) then
+        Session._StateStep({"time", host.paused, speed})
+    end
+    -- The guest cap follows the host's guests (every 30 s at most, only clear changes).
+    if host.guests and (not Session._capAt or frames - Session._capAt >= 1800) then
+        local cap = Session._State.GuestCap(host.guests)
+        if not Session._cap or global.math.abs(cap - Session._cap) > Session._cap * 0.1 then
+            Session._capAt, Session._cap = frames, cap
+            local ok, failure = Session._State.SetGuestCap(cap)
+            emit("session:state-fix|guests|" .. cap .. "|" .. (ok and "ok" or global.tostring(failure)))
+        end
     end
     if host.open ~= nil and here.open ~= nil and host.open ~= here.open and not Session._HeldBack("park") then
         Session._StateStep({"park", host.open})
@@ -3289,6 +3314,7 @@ function Session._OnRides(f)
     if not i or not n or n < 1 or n > 64 or i < 1 or i > n or i % 1 ~= 0 or n % 1 ~= 0 then return end
     local host = Session._State.ParseRides(f[4])
     local here = Session._State.Rides()
+    if not here then return end
     local steps = Session._State.RideSteps(host, here, Session._HeldBack("rides"), Session._broke, frames)
     for _, step in global.ipairs(steps) do
         if step[1] == "break" then Session._broke[step[2]] = frames end
@@ -3297,6 +3323,22 @@ function Session._OnRides(f)
     if i == 1 then Session._rideBox = {} end
     for key, r in global.pairs(host) do Session._rideBox[key] = r end
     if i == n then Session._RideCompare(Session._rideBox, here) end
+end
+
+-- Player: a piece of the host's facility list (fs|i|n|gid:open,...).
+function Session._OnFacilities(f)
+    if role ~= "client" or memory.phase ~= "live" then return end
+    local i, n = global.tonumber(f[2]), global.tonumber(f[3])
+    if not i or not n or n < 1 or n > 64 or i < 1 or i > n or i % 1 ~= 0 or n % 1 ~= 0 then return end
+    local host = Session._State.ParseFacilities(f[4])
+    if not global.next(host) then return end
+    Session._facilityTried = Session._facilityTried or {}
+    local steps = Session._State.FacilitySteps(host, Session._State.Facilities(), Session._HeldBack("facilities"),
+        Session._facilityTried, frames)
+    for _, step in global.ipairs(steps) do
+        Session._facilityTried[step[2]] = frames
+        Session._StateStep(step)
+    end
 end
 
 -- Player: "loaded" (or "live") reaches the host or is sent again. Lost after a hung
@@ -3367,7 +3409,9 @@ end
 -- Host: a player lacks one of the host's rides, or has one the host does not.
 function Session._RideFix(sid, key, why)
     if not validRideKey(key) or (why ~= "missing" and why ~= "extra") then return end
-    if Session._State.Find(Session._State.Rides(), key) then
+    local mine = Session._State.Rides()
+    if not mine then return end   -- cannot read its own rides now: nothing is removed on a guess
+    if Session._State.Find(mine, key) then
         local sent = global.require("pc2coop.rides").Resend(key)
         if sent then Session._rideFor[sent] = {sid, frames} end
         emit("session:ride-resend|" .. key .. "|" .. clean(nameOf(sid)) .. "|" .. (sent and "ok" or "not-found"))

@@ -400,6 +400,20 @@ class CoopPlayTests(unittest.TestCase):
             self.state_round()
         self.assertIn('status:F50_0_100', self.applied())
 
+    def test_a_player_behind_the_hosts_clock_catches_up_and_the_guest_cap_follows(self):
+        self.pictures({}, {})
+        self.peers['100'].lua.execute('picture.clock = {year = 1, month = 3, day = 2, prop = 0.30}; picture.guests = 1000')
+        self.peers['300'].lua.execute('picture.clock = {year = 1, month = 3, day = 2, prop = 0.25}; '
+                                      'speeds = {}; local apply = session._State.Apply; session._State.Apply = function(s) '
+                                      'if s[1] == "time" then speeds[#speeds+1] = s[3] end return apply(s) end')
+        self.state_round()
+        self.assertEqual(self.sam_logs('session:clock|'), ['session:clock|catch-up|0.0500'])
+        self.assertEqual(list(self.peers['300'].lua.eval('speeds').values()), [2], 'x2 while the host runs x1')
+        self.assertTrue(any(line.startswith('session:state-fix|guests|1100|') for line in self.sam_logs('session:state-fix|')))
+        self.peers['300'].lua.execute('picture.clock.prop = 0.2995; picture.speed = 2')
+        self.state_round()
+        self.assertEqual(self.sam_logs('session:clock|')[-1], 'session:clock|even|0.0005')
+
     def test_the_players_health_line_shows_the_hosts_clock_and_guests(self):
         self.pictures({}, {})
         self.peers['300'].lua.execute('picture.hour, picture.guests = 7, 12')

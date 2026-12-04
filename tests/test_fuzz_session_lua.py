@@ -136,7 +136,7 @@ class ChaosSession:
 
     # The host's roster goes out every half second and its state picture (S4) every two
     # seconds whatever happens: they are not "still busy".
-    PERIODIC = ('|roster|', '|st|', '|rs|', '|crew|')
+    PERIODIC = ('|roster|', '|st|', '|rs|', '|crew|', '|fs|')
 
     def busy(self):
         if any(not any(p in event for p in self.PERIODIC) for _, _, event in self.wire):
@@ -284,7 +284,7 @@ HOST_KINDS = ('hello', 'chat', 'info', 'look', 'up', 'del', 'pres', 'ping', 'who
               'loadfailed', 'ride', 'tool', 'ctx', 'fix', 'diag', 'cells', 'crewfix', 'ridefix')
 CLIENT_KINDS = ('ops', 'roster', 'h', 'deny', 'time', 'note', 'p', 'em', 'sold', 'bd', 'bd-', 'rules', 'cp', 'tk',
                 'iv', 'since', 'ruledeny', 'vote', 'pg', 'who', 'park', 'welcome', 'wait', 'reject', 'resync',
-                'rt', 'stage', 'tag', 'ride', 'denied', 'sum', 'list', 'outside', 'st', 'rs', 'crew')
+                'rt', 'stage', 'tag', 'ride', 'denied', 'sum', 'list', 'outside', 'st', 'rs', 'crew', 'fs')
 NASTY = ('', '0', '-1', '1', '3', '1e999', '-1e999', 'nan', 'inf', '-inf', '99999999999999999999', '0x10',
          'A' * 3000, 'Ü€😀', '../../x', '..\\..\\x', 'C:\\Windows', 'pc2coop-dev.flag', 'pc2coop-inbox-1.txt',
          'P5', 'F1_2_3', 'S0_0_0', 'b1', 'b99999', '%s%n%d', '\x00', ';', ',', ':', '\n', 'host', '100', '200',

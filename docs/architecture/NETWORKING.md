@@ -82,7 +82,8 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `sum` | runde, i, n, `feld=a:b`,… | Prüfsummen der Szenerie je 64-m-Feld, alle 30 s, in Teilen ≤ 3600 Zeichen (S2), seit 2.4.0 | FEAT-086 |
 | `list` | runde, feld, i, n, `gid=a:b`,… | Objekte eines Feldes mit ihrem Hash, Antwort auf `cells` (S2), seit 2.4.0 | FEAT-086 |
 | `outside` | gid,gid,… | Antwort auf `fix`: liegt beim Host außerhalb der Parkgrenze, wird nicht abgeglichen (FEAT-084), seit 2.4.0 | FEAT-086 |
-| `st` | pausiert 0/1, Tempo 1–3, Park offen 0/1, Stunde, Tag, Gäste | Zustandsbild des Hosts alle 2 s (S4), seit 2.4.0 | FEAT-088 |
+| `st` | pausiert 0/1, Tempo 1–3, Park offen 0/1, Stunde, Tag, Gäste, Jahr, Monat, Tag im Monat, Anteil des Tages | Zustandsbild des Hosts alle 2 s (S4), seit 2.4.0 | FEAT-088 |
+| `fs` | i, n, `gid:<offen 0/1>`,… | Einrichtungen (Läden, Toiletten …) des Zustandsbilds, Teile ≤ 3600 Zeichen (Phase C) | FEAT-088 |
 | `rs` | i, n, `key:<o/c/t><kaputt 0/1>:<Zustand 0–100>`,… | Fahrgeschäfte des Zustandsbilds, Teile ≤ 3600 Zeichen (S4) | FEAT-088 |
 | `crew` | runde, i, n, `ref=rohname`,… | Personal des Hosts alle 30 s (S2 Personal), seit 2.4.0 | FEAT-089 |
 | `chat` | name, farbe, text | Chat | FEAT-035 |
@@ -224,7 +225,10 @@ an den Host angeglichen, FEAT-088), `state-error` (Host konnte sein Bild nicht l
 (`fire|<ref>` oder `ask|<ref>`), `crew-missing` (ein gespeichertes Mitglied fehlt hier, nur
 gemeldet) und `crew-resend` (Host, FEAT-089); `loaded-again` und `hello-again` (Spieler meldet
 sich noch einmal, FEAT-049). `sync-health` hat dazu `state`, `clock` (Host/hier), `guests`
-(Host/hier), `crew` und `rides`.
+(Host/hier), `crew`, `rides` und `behind` (so viel eines Tages ist die Uhr hier hinter der des
+Hosts). Phase C: `session:clock` (`catch-up|<Rückstand>` oder `even|<Rückstand>`: die Uhr holt
+eine Tempostufe schneller auf bzw. ist nah genug), `state-fix|guests|<Grenze>` (Gästegrenze
+folgt dem Host) und `state-fix|facility|<gid>` (Einrichtung auf/zu).
 
 ## Schutz gegen Fluten und kaputte Werte (seit 2.0.0)
 

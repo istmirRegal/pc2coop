@@ -137,3 +137,16 @@ Offen für Phase C: Feuerwerk und Shows (Aufrufe `sequence:PlayTriggerSequence` 
 geprüft), Uhrzeit angleichen (nur gemessen), Gästezahl (nur gemessen), Läden und Pools im Bild
 (heute nur über Ereignisse), Gelände und Wasser in den Prüfsummen. Achterbahn live im
 Streckeneditor bleibt Phase D.
+
+## 9. Stand Phase C (2026-12-04)
+
+| Teil | Gebaut | Geprüft |
+|---|---|---|
+| Läden und Einrichtungen | im Bild (`fs`), offen/zu wie beim Host, nur wo es geht | Unit-Tests; Testkopie mit Pizzastand |
+| Uhrzeit | nicht stellbar: wer hinterher ist, läuft eine Stufe schneller, bis er nah ist | Unit-Tests; Testkopie liest die Uhr |
+| Gäste | Gästegrenze folgt dem Host (mit Luft) | Unit-Tests; Testkopie setzt die Grenze. Wirkung auf Gäste im Park ungeprüft |
+| Feuerwerk, Shows | **nicht gebaut** – Aufrufe gefunden, ohne Show im Testpark nicht prüfbar | – |
+| Pools | weiter über Ereignisse (`SetPoolOpen`) | – |
+
+Gelände und Wasser in den Prüfsummen sind nicht begonnen: Ihr Zustand ist im Spiel als Voxel
+bzw. Volumen gespeichert, ein Lese-Aufruf dafür ist nicht gefunden.
