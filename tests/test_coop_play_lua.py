@@ -487,6 +487,39 @@ class CoopPlayTests(unittest.TestCase):
         self.assertEqual(list(self.peers['300'].lua.eval('fired').values()), [6])
         self.assertIn(7, list(self.peers['300'].lua.eval('members').keys()), 'a member only this game ever had is left alone')
 
+    def test_an_object_the_players_game_does_not_know_is_said_once_and_never_asked_for(self):
+        self.peers['300'].local_change('sync:content-unknown|g5|Unknown_WorkshopRock')
+        self.peers['300'].local_change('sync:content-unknown|g6|Unknown_WorkshopRock|again')
+        self.pump(4)
+        texts = [t for t in self.toasts('300') if 'Objekt, das dein Spiel nicht kennt' in t]
+        self.assertEqual(len(texts), 1)
+        self.assertEqual(self.peers['300'].lua.eval('session._sumFixed.g6'), 3, 'the sums do not fetch it again')
+        self.assertTrue(any('content-unknown Unknown_WorkshopRock' in line for line in self.host_log()), self.host_log())
+
+    def test_terrain_that_differs_two_minutes_in_a_row_is_reported(self):
+        self.worlds({'g1': ('0_0', 5), 'g2': ('1_0', 7)}, {'g1': ('0_0', 5), 'g2': ('1_0', 7)})
+        self.peers['100'].lua.execute('session._State.TerrainCell = function(cell) return cell == "1_0" and 640.0 or 100.0 end')
+        self.peers['300'].lua.execute('session._State.TerrainCell = function(cell) return cell == "1_0" and 600.0 or 100.4 end')
+
+        def round_():
+            for sid in ('100', '300'):
+                self.peers[sid].lua.execute('for i = 1, 3600 do session.Tick() end')
+            self.pump(6)
+            self.peers['300'].lua.execute('for i = 1, 10 do session.Tick() end')
+        round_()
+        self.assertEqual(self.sam_logs('session:terrain-differ|'), [], 'once may be an edit on its way')
+        round_()
+        self.assertEqual(self.sam_logs('session:terrain-differ|'), ['session:terrain-differ|1|1_0'])
+        self.assertIn('|terrain=1', self.peers['300'].lua.eval('session._HealthLine()'))
+
+    def test_a_coaster_being_built_reaches_the_others_live_without_feed_lines(self):
+        before = len(self.feed())
+        self.peers['200'].local_change('sync:ride|-|F5_0_5|pc2coop-ride-200-1.blueprint|0|live')
+        self.pump(8)
+        self.assertTrue(any(op.endswith('|-|F5_0_5|pc2coop-ride-200-1.blueprint|live') for op in self.peers['300'].ops()),
+                        self.peers['300'].ops()[-3:])
+        self.assertEqual(self.feed()[before:], [], 'every few seconds a new version: no news for the feed')
+
     def test_park_numbers_and_notifications_come_from_the_host(self):
         self.host_ticks(40)
         park = self.peers['300'].lua.eval('session.View().park')

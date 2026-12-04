@@ -363,6 +363,60 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   `PlayTriggerSequence`, `StopTriggerSequence`), aber ohne Show im Testpark nicht prüfbar – nicht
   eingebaut, weil ungeprüfte Spielaufrufe das Spiel beenden können.
 
+### FEAT-250 – Achterbahn live aus dem Streckeneditor
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-072, FEAT-073
+- **Funktion:** Solange jemand eine Bahn im Streckeneditor baut, sehen die anderen sie wachsen:
+  Hat sie sich geändert, geht sie höchstens alle 5 s als Bauplan raus und wird bei allen
+  ausgetauscht. Beim Verlassen des Editors kommt wie bisher die endgültige Fassung.
+- **Technik:** `rides.lua`: `liveCheck` (alle 30 Frames, `LIVE_FRAMES` 300) vergleicht den
+  Fingerabdruck der Bahn im Editor (`unitPrint`) und legt einen Auftrag mit `live` an; `send`
+  sendet `ride|<alt>|<neu>|<datei>|<dlc>|live` und merkt sich den Schlüssel, unter dem die anderen
+  sie haben (eine neue Bahn steht sonst doppelt). Host: `forwardRide` mit `|live`, ohne
+  Verlaufszeile. Spieler: Scheitert ein `live`-`Y`, nur `sync:ride-live-skip`, kein Neuladen.
+- **Besonderheiten:** Testkopie (2026-12-04, Boomerang aus einem Bauplan des Spiels):
+  `PlayerInteractionHandler:OpenTrackEditMode(ride)` öffnet den Editor, er hält ohne Ziehen
+  keine Vorschau, `SaveBlueprintToFile` geht bei offenem Editor; Live-Fassung und endgültige
+  Fassung gingen an einen nachgestellten Spieler, eine `live`-Zeile tauschte die Bahn sauber aus.
+  Gebaut wurde dabei kein Stück Strecke (geht nur mit der Maus); mit zwei PCs ungeprüft.
+
+### FEAT-251 – Unbekannte Objekte nicht bauen (Absturzschutz)
+- **Status:** Implemented · **Seit:** 2.4.0
+- **Funktion:** Baut ein Mitspieler ein Objekt, das dein Spiel nicht kennt (ein Workshop-Teil,
+  das du nicht abonniert hast, ein Mod-Objekt), wird es bei dir ausgelassen und einmal gemeldet:
+  „Nicht gebaut: ein Objekt, das dein Spiel nicht kennt (Workshop oder Mod?).“ Vorher beendete
+  so ein Objekt das Spiel.
+- **Technik:** `sync.lua`: `Sync.KnownResource` (`api.entity.FindPrefab` für den Namen oder
+  `<Name>_game`, wie `viz.lua`), vor `CreateNewPart` in `applyUpsert`/`applyUpserts`;
+  `sync:content-unknown|<gid>|<name>[|again]`. `session.lua`: Hinweis, `diag` an den Host,
+  die Prüfsummen holen das Objekt nicht wieder.
+- **Besonderheiten:** Testkopie (2026-12-04): eine Szenerie-Zeile mit unbekanntem Namen ließ das
+  Spiel abstürzen (Zugriffsfehler in `CreateNewPart`), mit dem Schutz bleibt es stehen. Passt zu
+  den Nexus-Meldungen „Absturz beim Platzieren“. Baupläne (`Y`) mit unbekannten Teilen sind
+  nicht geprüft.
+
+### FEAT-252 – Pools nach Ort: auf/zu für alle
+- **Status:** Implemented · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088
+- **Funktion:** Pool öffnen und schließen kommt bei allen an, in beide Richtungen, und das
+  Zustandsbild hält es gleich. Vorher ging es gar nicht raus: Pools haben keine Szenerie-Kennung.
+- **Technik:** `sync.lua`: `Sync.EntityToGid` gibt Pools `W<x>_<y>_<z>` (Dezimeter, nur Einträge
+  aus `pools:GetAllPools`), `Sync.GidToEntity` findet sie mit einem Dezimeter Spiel; damit
+  übersetzt das Replay `pools.SetPoolOpen`. `state.lua`: `State.Pools`, `ps`,
+  `State.FacilitySteps(…, "pool")`, Schritt `pool`.
+- **Besonderheiten:** Testkopie: kleiner Pool aus dem Bauplan des Spiels, `GetIsPoolOpen`/
+  `SetPoolOpen` sicher, Kennung hin und zurück, Schließen über das Bild.
+
+### FEAT-253 – Geländeprüfung je Feld
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-086
+- **Funktion:** Jede Minute vergleichen Host und Mitspieler die Geländehöhen in den Feldern des
+  Parks. Weicht ein Feld zwei Runden lang um mehr als einen Meter ab, steht es im Log und in der
+  Sync-Gesundheit. Angleichen geht nur über „Neu synchronisieren“ (Gelände lässt sich nicht
+  stückweise holen).
+- **Technik:** `State.TerrainCell` (64 Strahlen je 64-m-Feld mit `voxelterrain:RayCast`),
+  `State.TerrainDiffers`; `Session._TerrainTick`, `Session._TerrainJob` (ein Feld pro Frame),
+  `Session._OnTerrain`, `ts`, `session:terrain-differ`.
+- **Besonderheiten:** Testkopie: Summen zweier Felder, zweimal gelesen gleich. Wasser (Seen) ist
+  nicht dabei.
+
 ### FEAT-089 – Abgleich von Fahrgeschäften und Personal
 - **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088, FEAT-083
 - **Funktion:** Fehlt einem Mitspieler ein Fahrgeschäft des Hosts acht Zustandsbilder lang

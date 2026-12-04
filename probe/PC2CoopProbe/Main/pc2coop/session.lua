@@ -793,14 +793,15 @@ local function numbers(fields, from, to)
     return out
 end
 
-local function forwardRide(sid, old, new, file)
+local function forwardRide(sid, old, new, file, live)
     -- A ride sent again for one player only (S2 for rides, Session._RideFix). It waits while
     -- the host has a preview open (rides.lua), so the request counts for ten minutes; sent
     -- to everyone, the others would get it a second time (old key "-").
     local only = sid == me and new ~= "-" and Session._rideFor[new]
     if only then Session._rideFor[new] = nil end
     if only and frames - only[2] > 36000 then only = nil end
-    local out = only and {{only[1], "Y|" .. old .. "|" .. new .. "|" .. file}} or others(sid, "Y|" .. old .. "|" .. new .. "|" .. file)
+    local line = "Y|" .. old .. "|" .. new .. "|" .. file .. (live and "|live" or "")
+    local out = only and {{only[1], line}} or others(sid, line)
     if file ~= "-" then
         for _, d in global.ipairs(out) do
             local p = players[d[1]]
@@ -810,7 +811,7 @@ local function forwardRide(sid, old, new, file)
         end
     end
     deliver(out)
-    if only then return end
+    if only or live then return end   -- a live version every few seconds is no news for the feed
     if new == "-" then addFeed(nameOf(sid) .. " hat ein Fahrgeschäft abgerissen")
     elseif old == "-" then addFeed(nameOf(sid) .. " hat eine Achterbahn gebaut")
     else addFeed(nameOf(sid) .. " hat eine Achterbahn geändert") end
@@ -992,8 +993,9 @@ local function hostChange(sid, f)
         if old ~= "-" and locks[old] and locks[old] ~= sid then
             emit("session:ride-refused|" .. old .. "|" .. nameOf(sid)); return
         end
-        if sid == me or Rides.IsReady(file) then forwardRide(sid, old, new, file)
-        else rideWaiting[file] = {sid, old, new} end
+        local live = f[6] == "live" and new ~= "-"
+        if sid == me or Rides.IsReady(file) then forwardRide(sid, old, new, file, live)
+        else rideWaiting[file] = {sid, old, new, live} end
     elseif f[1] == "cmd" and f[2] then
         -- Replayed edit (terrain, lakes, ...): host orders it and forwards it to everyone else.
         -- A setter (park name, prices, open/close) goes back to its author too: applied once
@@ -1142,6 +1144,17 @@ function Session.OnSyncLine(line)
         toast("Nur bei dir: die Bahn ist aus einem DLC, das " .. cleanText(f[2] or "") .. " nicht hat.", "ff922b")
         return
     end
+    if kind == "content-unknown" then
+        -- content-unknown|<gid>|<name>[|again]: an object this game does not know (Workshop, mod)
+        -- was left out; creating it would have ended the game. Never asked for again (S2).
+        local gid, name, again = global.string.match(rest, "^([^|]*)|([^|]*)|?(%a*)$")
+        if gid and validGid(gid) then Session._sumFixed[gid], Session._heal[gid] = 3, nil end
+        if again ~= "again" then
+            toast("Nicht gebaut: ein Objekt, das dein Spiel nicht kennt (Workshop oder Mod?).", "ff922b")
+            if role == "client" and hostId then send(hostId, "diag|content-unknown " .. global.string.sub(clean(name or ""), 1, 80)) end
+        end
+        return
+    end
     if kind == "dlc-missing" then
         -- dlc-missing|<seq>|<bits>: a ride from a DLC this game does not own was left out here.
         if frames - (Session._lastDlcMissing or -100000) > 600 then
@@ -1286,6 +1299,10 @@ local function onMessage(from, payload)
             Session._OnCrew(split(payload, "|"))
         elseif kind == "fs" then
             Session._OnFacilities(split(payload, "|"))
+        elseif kind == "ps" then
+            Session._OnFacilities(split(payload, "|"), "pool")
+        elseif kind == "ts" then
+            Session._OnTerrain(split(payload, "|"))
         elseif kind == "sum" then
             Session._OnSum(split(payload, "|"))
         elseif kind == "list" then
@@ -1718,7 +1735,7 @@ local function onNet(event)
         local waiting = rideWaiting[f[3]]
         if waiting and role == "host" then
             rideWaiting[f[3]] = nil
-            forwardRide(waiting[1], waiting[2], waiting[3], f[3])
+            forwardRide(waiting[1], waiting[2], waiting[3], f[3], waiting[4])
         end
     elseif kind == "file:done" then
         local total = global.tonumber(f[4]) or 1
@@ -3022,9 +3039,9 @@ function Session._HealthLine()
     local host = Session._hostState or {}
     return global.string.format("heal=%d|healed=%d|stuck=%d|fixed=%d|open=%d|overlap=%d|desync=%s|sums=%d|cells=%d|found=%d",
         h.heal, h.healed, h.stuck, h.fixed, open, h.overlap, desync and "1" or "0", h.sums or 0, h.cells or 0, h.found or 0)
-        .. global.string.format("|state=%d|clock=%s/%s|guests=%s/%s|crew=%d|rides=%d|behind=%s", h.state or 0, global.tostring(host.hour or "-"),
+        .. global.string.format("|state=%d|clock=%s/%s|guests=%s/%s|crew=%d|rides=%d|behind=%s|terrain=%d", h.state or 0, global.tostring(host.hour or "-"),
         global.tostring(h.hour or "-"), global.tostring(host.guests or "-"), global.tostring(h.guests or "-"), h.crew or 0, h.rides or 0,
-        h.behind and global.string.format("%.4f", h.behind) or "-")
+        h.behind and global.string.format("%.4f", h.behind) or "-", h.terrain or 0)
 end
 
 function Session._DiagTick()
@@ -3243,6 +3260,7 @@ function Session._NoteCommand(rest)
     if global.string.find(rest or "", "attractions.", 1, true) then Session._hold.rides = frames end
     if global.string.find(rest or "", "park.SetParkOpenForGuests", 1, true) then Session._hold.park = frames end
     if global.string.find(rest or "", "facilities.SetOpen", 1, true) then Session._hold.facilities = frames end
+    if global.string.find(rest or "", "pools.SetPoolOpen", 1, true) then Session._hold.pools = frames end
 end
 
 function Session._HeldBack(what)
@@ -3325,20 +3343,108 @@ function Session._OnRides(f)
     if i == n then Session._RideCompare(Session._rideBox, here) end
 end
 
--- Player: a piece of the host's facility list (fs|i|n|gid:open,...).
-function Session._OnFacilities(f)
+-- Player: a piece of the host's facility list (fs|i|n|gid:open,...) or pool list (ps, kind "pool").
+function Session._OnFacilities(f, kind)
     if role ~= "client" or memory.phase ~= "live" then return end
     local i, n = global.tonumber(f[2]), global.tonumber(f[3])
     if not i or not n or n < 1 or n > 64 or i < 1 or i > n or i % 1 ~= 0 or n % 1 ~= 0 then return end
     local host = Session._State.ParseFacilities(f[4])
     if not global.next(host) then return end
     Session._facilityTried = Session._facilityTried or {}
-    local steps = Session._State.FacilitySteps(host, Session._State.Facilities(), Session._HeldBack("facilities"),
-        Session._facilityTried, frames)
+    local here = kind == "pool" and Session._State.Pools() or Session._State.Facilities()
+    local steps = Session._State.FacilitySteps(host, here, Session._HeldBack(kind == "pool" and "pools" or "facilities"),
+        Session._facilityTried, frames, kind)
     for _, step in global.ipairs(steps) do
         Session._facilityTried[step[2]] = frames
         Session._StateStep(step)
     end
+end
+
+-- Terrain check (Phase D): every minute the host sums its ground heights per 64 m cell of the
+-- park's scenery and sends them (ts); a player sums its own (one cell per frame) and reports
+-- cells that differ two rounds in a row (log and sync-health). Terrain cannot be fetched
+-- piece by piece: "Neu synchronisieren" brings the host's, so this only tells.
+Session.TERRAIN_EVERY = 3600
+Session.TERRAIN_CELLS = 64
+Session._terrainOdd = {}
+
+function Session._TerrainJob(cells, done)
+    Session._terrainJob = global.coroutine.create(function()
+        local sums = {}
+        for _, cell in global.ipairs(cells) do
+            sums[cell] = Session._State.TerrainCell(cell, sync.CELL or 64)
+            global.coroutine.yield()
+        end
+        done(sums)
+    end)
+end
+
+function Session._TerrainTick()
+    if Session._terrainJob then
+        local ok, failure = global.coroutine.resume(Session._terrainJob)
+        if not ok then emit("session:terrain-error|" .. global.tostring(failure)); Session._terrainJob = nil
+        elseif global.coroutine.status(Session._terrainJob) == "dead" then Session._terrainJob = nil end
+        return
+    end
+    if role ~= "host" or stage ~= "park" or frames % Session.TERRAIN_EVERY ~= 2400 or global.type(sync.CellSums) ~= "function" then return end
+    local targets = {}
+    for _, sid in global.ipairs(order) do
+        local p = players[sid]
+        if sid ~= me and p and not p.lobby and not p.pending and not p.stale then targets[#targets+1] = sid end
+    end
+    if #targets == 0 then return end
+    local ok, sums = global.pcall(sync.CellSums)
+    if not ok or global.type(sums) ~= "table" then return end
+    local cells = {}
+    for cell in global.pairs(sums) do cells[#cells+1] = cell end
+    global.table.sort(cells)
+    while #cells > Session.TERRAIN_CELLS do global.table.remove(cells) end
+    Session._terrainRound = (Session._terrainRound or 0) + 1
+    local round = Session._terrainRound
+    Session._TerrainJob(cells, function(heights)
+        local items = {}
+        for _, cell in global.ipairs(cells) do
+            if heights[cell] then items[#items+1] = cell .. "=" .. global.string.format("%.1f", heights[cell]) end
+        end
+        local parts = Session._Chunks(items)
+        for _, sid in global.ipairs(targets) do
+            if players[sid] then
+                for i, text in global.ipairs(parts) do send(sid, "ts|" .. round .. "|" .. i .. "|" .. #parts .. "|" .. text) end
+            end
+        end
+    end)
+end
+
+-- Player: a piece of the host's terrain sums (ts|round|i|n|cell=sum,...).
+function Session._OnTerrain(f)
+    if role ~= "client" or memory.phase ~= "live" or Session._terrainJob then return end
+    local round = global.tonumber(f[2])
+    if not round then return end
+    if not Session._terrainIn or Session._terrainIn.round ~= round then Session._terrainIn = {round = round} end
+    if not Session._Piece(Session._terrainIn, f, 3) then return end
+    local text = global.table.concat(Session._terrainIn.parts, ",")
+    Session._terrainIn = nil
+    if Session._Unsettled() then return end
+    local host, cells = {}, {}
+    for cell, sum in global.string.gmatch(text, "(%-?%d+_%-?%d+)=(%-?[%d%.]+)") do
+        local value = global.tonumber(sum)
+        if value and #cells < Session.TERRAIN_CELLS and #cell <= 24 then host[cell] = value; cells[#cells+1] = cell end
+    end
+    Session._TerrainJob(cells, function(heights)
+        local odd, list = {}, {}
+        for _, cell in global.ipairs(cells) do
+            if Session._State.TerrainDiffers(host[cell], heights[cell]) then
+                odd[cell] = (Session._terrainOdd[cell] or 0) + 1
+                if odd[cell] >= 2 then list[#list+1] = cell end
+            end
+        end
+        Session._terrainOdd = odd
+        Session._health.terrain = #list
+        if #list > 0 then
+            global.table.sort(list)
+            emit("session:terrain-differ|" .. #list .. "|" .. global.table.concat(list, ",", 1, global.math.min(8, #list)))
+        end
+    end)
 end
 
 -- Player: "loaded" (or "live") reaches the host or is sent again. Lost after a hung
@@ -3374,6 +3480,7 @@ function Session._ResetChecks()
     Session._rideOdd, Session._rideTries, Session._rideBox, Session._lastRideFix = {}, {}, {}, nil
     Session._crewOdd, Session._crewMiss, Session._crewTries, Session._crewKnown, Session._crewIn = {}, {}, {}, {}, nil
     Session._crewNoted, Session._rideFor, Session._crewFired = {}, {}, {}
+    Session._terrainJob, Session._terrainIn, Session._terrainOdd = nil, nil, {}
 end
 Session._staffPrefab = {}
 Session._ResetChecks()
@@ -3669,6 +3776,7 @@ function Session.Tick()
     Session._StateTick()
     Session._CrewTick()
     Session._LoadedTick()
+    Session._TerrainTick()
     if role == "client" and memory.phase == "live" and not hostSilent and lastHostFrame > 0 and frames - lastHostFrame > 600 then
         hostSilent = true   -- the connection pill, after 30 s a question (CoopLayer.js)
     end

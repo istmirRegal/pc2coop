@@ -40,8 +40,13 @@ function F:GetAllFacilityEntityIDs() local out = {} for e in pairs(facilities) d
 function F:IsOpen(e) return facilities[e].open end
 function F:CanBeOpened(e) return facilities[e].can end
 function F:SetOpen(e, v) log("recorded facility " .. e) end
+pools = {}   -- entity -> {key, open}
+local PL = {}
+function PL:GetAllPools() local out = {} for e in pairs(pools) do out[#out+1] = e end table.sort(out) return out end
+function PL:GetIsPoolOpen(e) return pools[e].open end
+function PL:SetPoolOpen(e, v) log("recorded pool " .. e) end
 parkOpen = true
-api = {world = {GetWorldAPIs = function() return {rides = R, ridestation = S, attractions = A, park = P, facilities = F,
+api = {world = {GetWorldAPIs = function() return {rides = R, ridestation = S, attractions = A, park = P, facilities = F, pools = PL,
     guests = {GetNumGuests = function() return 55 end}} end}}
 -- replay.lua keeps the game's own functions; recorded ones must not be used for repairs.
 package.preload["pc2coop.replay"] = function() return {Raw = function(name)
@@ -69,7 +74,8 @@ class StateTests(unittest.TestCase):
             self.lua.eval('function(n, s) package.preload["pc2coop." .. n] = function() return assert(load(s, n, "t", _G))() end end')(name, source)
         self.lua.execute('state = require("pc2coop.state")')
         # Shared ride ids as sync.lua makes them: F<x>_<y>_<z> in decimetres.
-        self.lua.execute('state.Init(function(e) return "F" .. rides[e].x .. "_0_100" end, function(e) return facilities[e] and facilities[e].gid end)')
+        self.lua.execute('state.Init(function(e) return "F" .. rides[e].x .. "_0_100" end, '
+                         'function(e) return (facilities[e] and facilities[e].gid) or (pools[e] and pools[e].key) end)')
 
     def ride(self, entity, x, status='c', broken=False, level=1.0):
         self.lua.execute(f'rides[{entity}] = {{x = {x}, status = "{status}", broken = {str(broken).lower()}, level = {level}}}')
@@ -174,6 +180,15 @@ class StateTests(unittest.TestCase):
         ok, failure = self.lua.eval('state.Apply(state.FacilitySteps(host, state.Facilities(), false, {}, 0)[1])')
         self.assertFalse(ok)
         self.assertIn('cannot-open', failure)
+
+    def test_pools_follow_the_host_by_place(self):
+        self.lua.execute('pools[40] = {key = "W730_-15_4543", open = true}')
+        self.assertIn('ps|1|1|W730_-15_4543:1', self.lines())
+        self.lua.execute('host = state.ParseFacilities("W731_-15_4543:0")')   # a decimetre off: the same pool
+        steps = self.lua.eval('state.FacilitySteps(host, state.Pools(), false, {}, 0, "pool")')
+        self.assertEqual([(s[1], s[2], s[4]) for s in steps.values()], [('pool', 'W731_-15_4543', False)])
+        self.lua.execute('state.Apply(state.FacilitySteps(host, state.Pools(), false, {}, 0, "pool")[1])')
+        self.assertEqual(self.calls(), ['raw SetPoolOpen 40'])
 
     def test_the_guest_cap_follows_the_host_with_room(self):
         cap = self.lua.eval('state.GuestCap')

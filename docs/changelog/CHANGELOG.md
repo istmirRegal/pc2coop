@@ -16,6 +16,11 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
   Zustand seines Parks. Bricht beim Host ein Fahrgeschäft zusammen, steht es bei allen still,
   und wenn sein Mechaniker es repariert, läuft es überall wieder. Pause, Tempo, Park öffnen und
   schließen sowie offen/zu/Testbetrieb jedes Fahrgeschäfts gleichen sich ebenso an.
+- **Achterbahnen live:** Baut jemand eine Achterbahn im Streckeneditor, sehen die anderen sie
+  wachsen, nicht erst nach dem Verlassen des Editors.
+- **Kein Absturz mehr durch fremde Objekte:** Baut ein Mitspieler ein Workshop- oder Mod-Objekt,
+  das du nicht hast, wird es bei dir ausgelassen und gemeldet, statt dein Spiel zu beenden.
+- **Pools auf und zu für alle:** Pool öffnen und schließen kommt jetzt bei allen an.
 - **Läden, Uhrzeit und Gäste:** Läden und andere Einrichtungen sind bei allen offen oder zu wie
   beim Host. Wer nach dem Beitreten mit der Parkuhr hinterher ist, läuft kurz eine Stufe
   schneller, bis die Uhr aufgeholt hat. Die Gästezahl folgt ungefähr der des Hosts.

@@ -241,7 +241,9 @@ api = {undo = undo, world = {GetWorldAPIs = function() return apis end},
         return hits
     end},
     entity = {CreateRequestCompletionToken=function() return {} end, HaveRequestsCompleted=function() return true end,
-        FindEntityByName=function() return 1 end},
+        FindEntityByName=function() return 1 end,
+        -- The game knows every name but the ones a test calls unknown (a Workshop item it lacks).
+        FindPrefab=function(name) if string.match(name, "^Unknown_") then return nil end return {} end},
     transform = {CalculateWorldTransform=function(entity)
         if chunkPos[entity] then
             local c = chunkPos[entity]
@@ -358,6 +360,18 @@ class SyncTests(unittest.TestCase):
         self.tick(20)
         self.assertEqual(self.lua.eval('next(game.parts)'), None)
         self.assertEqual(self.records('sync:up|') + self.records('sync:del|'), [])
+
+    def test_an_object_this_game_does_not_know_is_left_out_not_created(self):
+        # Test copy 2026-12-04: CreateNewPart with an unknown name ended the game.
+        self.lua.execute('sync.Receive("U|1|g1|Alice|1|Unknown_WorkshopRock|30|0.5|30|0|0|0|1|1")')
+        self.tick(20)
+        self.lua.execute('sync.Receive("U|2|g2|Alice|1|Unknown_WorkshopRock|31|0.5|30|0|0|0|1|1")')
+        self.lua.execute('sync.Receive("U|3|g3|Alice|1|Fern|32|0.5|30|0|0|0|1|1")')
+        self.tick(20)
+        self.assertEqual(self.lua.eval('(function() local n=0; for _ in pairs(game.parts) do n=n+1 end; return n end)()'), 1)
+        self.assertEqual(self.records('sync:content-unknown|'),
+                         ['sync:content-unknown|g1|Unknown_WorkshopRock', 'sync:content-unknown|g2|Unknown_WorkshopRock|again'])
+        self.assertEqual(self.records('sync:desync|') + self.records('sync:heal|'), [])
 
     def test_ack_maps_local_part_and_later_move_carries_global_id(self):
         self.local_build()

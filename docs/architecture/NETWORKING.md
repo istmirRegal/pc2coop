@@ -21,7 +21,7 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `up` | Teil-Zustand mit Größe, optional DLC-Maske und Aussehen | Szenerie neu/geändert. Bei vorhandenem Aussehen steht immer die DLC-Maske davor, auch bei 0. | FEAT-060 |
 | `del` | gid, … | Szenerie-Teil gelöscht | FEAT-060 |
 | `cmd` | Batch, dlc (seit 2.3.1, nur wenn > 0) | abgespielte Editor-Aufrufe; dlc = DLC-Bits der Fahrgeschäfte darin, der Host gibt nichts weiter, was einem Spieler fehlt | FEAT-065, FEAT-038 |
-| `ride` | key alt, key neu, Datei, dlc (seit 2.3.1, nur wenn > 0) | Bahn als Bauplan-Datei; dlc wie bei `cmd` | FEAT-072, FEAT-038 |
+| `ride` | key alt, key neu, Datei, dlc (seit 2.3.1, nur wenn > 0), seit 2.4.0 `live` (dann dlc immer) | Bahn als Bauplan-Datei; dlc wie bei `cmd`; `live`: Zwischenstand aus dem offenen Streckeneditor | FEAT-072, FEAT-038, FEAT-250 |
 | `base` | Anzahl | Baseline nach dem Laden | FEAT-030 |
 | `pres` | Kamera, Blickpunkt, Aktivität, Fokus | Anwesenheit (mehrmals pro Sekunde) | FEAT-090–099 |
 | `hold` | label, gids, items | Objekt in der Hand (leer = losgelassen) | FEAT-062 |
@@ -84,6 +84,8 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `outside` | gid,gid,… | Antwort auf `fix`: liegt beim Host außerhalb der Parkgrenze, wird nicht abgeglichen (FEAT-084), seit 2.4.0 | FEAT-086 |
 | `st` | pausiert 0/1, Tempo 1–3, Park offen 0/1, Stunde, Tag, Gäste, Jahr, Monat, Tag im Monat, Anteil des Tages | Zustandsbild des Hosts alle 2 s (S4), seit 2.4.0 | FEAT-088 |
 | `fs` | i, n, `gid:<offen 0/1>`,… | Einrichtungen (Läden, Toiletten …) des Zustandsbilds, Teile ≤ 3600 Zeichen (Phase C) | FEAT-088 |
+| `ps` | i, n, `W<x>_<y>_<z>:<offen 0/1>`,… | Pools des Zustandsbilds, nach Ort benannt (Phase D) | FEAT-252 |
+| `ts` | runde, i, n, `feld=summe`,… | Summe der Geländehöhen je 64-m-Feld, jede Minute (Phase D) | FEAT-253 |
 | `rs` | i, n, `key:<o/c/t><kaputt 0/1>:<Zustand 0–100>`,… | Fahrgeschäfte des Zustandsbilds, Teile ≤ 3600 Zeichen (S4) | FEAT-088 |
 | `crew` | runde, i, n, `ref=rohname`,… | Personal des Hosts alle 30 s (S2 Personal), seit 2.4.0 | FEAT-089 |
 | `chat` | name, farbe, text | Chat | FEAT-035 |
@@ -100,7 +102,7 @@ Der Host schickt Änderungen als `ops\n<Zeile>\n<Zeile>…`. Beim Empfänger num
 | `M` | gid, part, rev | eigene Änderung angenommen (rev 0 = eigenes Löschen) |
 | `A` | gid, part, rev | Alias aus dem Park-Manifest nach dem Laden |
 | `R` | gid, grund, wer | eigene Änderung abgelehnt (`veraltet`, `geloescht`, `fremd`, `gesperrt`, `unbekannt`); wer = wer zuletzt geändert hat oder hält (FEAT-082) |
-| `Y` | alt, neu, datei | Bahn gegen Bauplan tauschen |
+| `Y` | alt, neu, datei[, `live`] | Bahn gegen Bauplan tauschen; `live`: scheitert er, wird er nur ausgelassen (`ride-live-skip`), die endgültige Fassung folgt (FEAT-250) |
 | `K` | batch | abgespielte Editor-Aufrufe |
 | `W` | gid, prefab, x, y, z | Personal/Maskottchen hier einstellen (seit 2.4.0, crew.lua) |
 | `E` | gid, entity | die eigene Einstellung hat diese Kennung |
@@ -180,6 +182,8 @@ pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<se
 | `hold`, `hold-denied`, `hold-lost` | Halten (FEAT-062, FEAT-080); `hold-denied` mit Name und gid, `hold-lost` mit wer und gid (FEAT-082) |
 | `applied`, `apply-error`, `read-error`, `run-split`, `preview-resumed`, `commit-refused` | Anwenden fremder Änderungen |
 | `fenced` | Änderung an einem Objekt außerhalb der Parkgrenze ausgelassen (FEAT-084) |
+| `content-unknown` | gid, Name[, `again`]: ein Objekt, das dieses Spiel nicht kennt (Workshop, Mod), nicht gebaut – es zu bauen hätte das Spiel beendet (FEAT-251) |
+| `ride-live-skip` | seq, Fehler: ein Zwischenstand einer Bahn ging hier nicht, die endgültige Fassung folgt (FEAT-250) |
 | `utility-skip` | Kabel ausgelassen: ein Ende fehlt in diesem Spiel (FEAT-065) |
 | `desync` | nicht übernehmbar (FEAT-076); seit 2.4.0 nur noch Editor-Aufrufe (`K`), Baupläne (`Y`) und Personal |
 | `heal` | seq, gid, Fehler: eine Szenerie-Änderung (`U`/`D`) ging auch beim zweiten Versuch nicht – die Sitzung holt den Stand des Objekts (FEAT-085) |
@@ -228,7 +232,10 @@ sich noch einmal, FEAT-049). `sync-health` hat dazu `state`, `clock` (Host/hier)
 (Host/hier), `crew`, `rides` und `behind` (so viel eines Tages ist die Uhr hier hinter der des
 Hosts). Phase C: `session:clock` (`catch-up|<Rückstand>` oder `even|<Rückstand>`: die Uhr holt
 eine Tempostufe schneller auf bzw. ist nah genug), `state-fix|guests|<Grenze>` (Gästegrenze
-folgt dem Host) und `state-fix|facility|<gid>` (Einrichtung auf/zu).
+folgt dem Host) und `state-fix|facility|<gid>` (Einrichtung auf/zu). Phase D: `state-fix|pool|<W-Ort>`
+(Pool auf/zu, Schritt `pool`, FEAT-252), `terrain-differ` (`<Anzahl>|<Felder>`: Gelände weicht zwei Runden lang ab)
+und `terrain-error` (FEAT-253); `sync-health` hat dazu `terrain`. Beim Spieler meldet der Sync
+`content-unknown` (FEAT-251).
 
 ## Schutz gegen Fluten und kaputte Werte (seit 2.0.0)
 

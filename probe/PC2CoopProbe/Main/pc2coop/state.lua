@@ -6,6 +6,7 @@
 --   st|<paused 0/1>|<speed 1-3>|<park open 0/1>|<hour>|<day>|<guests>|<year>|<month>|<day of month>|<part of the day>
 --   rs|<i>|<n>|<key>:<o|c|t><broken 0/1>:<condition 0-100>,...   rides, n pieces of at most 3600 characters
 --   fs|<i>|<n>|<gid>:<open 0/1>,...   facilities (shops, toilets, ...), since Phase C
+--   ps|<i>|<n>|<W key>:<open 0/1>,...  pools (named by place, Sync.EntityToGid), since Phase D
 -- Rides are named by their shared id (Sync.RideKey: F<x>_<y>_<z>, decimetres), facilities by
 -- their scenery id (Sync.EntityToGid).
 -- Phase C (2026-12-04, test copy, a pizza stand): facilities GetAllFacilityEntityIDs/IsOpen/
@@ -103,6 +104,56 @@ function State.Facilities()
     return out
 end
 
+-- Every pool of this game: W key -> {entity, open} (test copy 2026-12-04, a small pool from
+-- the game's own blueprint: GetAllPools, GetIsPoolOpen, SetPoolOpen).
+function State.Pools()
+    local out, n = {}, 0
+    local ok, list = global.pcall(function() return apis().pools:GetAllPools() end)
+    if not ok or global.type(list) ~= "table" then return out end
+    local w = apis()
+    for _, pool in global.pairs(list) do
+        local key = global.type(pool) == "number" and n < State.MAX_FACILITIES and facilityGid(pool) or nil
+        if global.type(key) == "string" and global.string.match(key, "^W%-?%d+_%-?%d+_%-?%d+$") then
+            local okO, open = global.pcall(function() return w.pools:GetIsPoolOpen(pool) end)
+            if okO then
+                n = n + 1
+                out[key] = {entity = pool, open = open == true}
+            end
+        end
+    end
+    return out
+end
+
+-- Terrain (Phase D): the sum of the ground heights in a 64 m cell, sampled on an 8 m grid with
+-- the voxel terrain's own ray (World.CursorPoint uses the same call). nil when it cannot be read.
+State.TERRAIN_STEP = 8
+function State.TerrainCell(cell, size)
+    local cx, cz = global.string.match(cell or "", "^(%-?%d+)_(%-?%d+)$")
+    cx, cz = global.tonumber(cx), global.tonumber(cz)
+    if not cx then return nil end
+    local ok, sum = global.pcall(function()
+        local V = global.require("Vector3")
+        local terrain = apis().voxelterrain
+        local id = terrain:GetPrimaryVoxelTerrainEntityID()
+        local down, total = V:new(0, -1, 0), 0
+        local n = global.math.floor(size / State.TERRAIN_STEP)
+        for i = 0, n - 1 do
+            for j = 0, n - 1 do
+                local x, z = cx * size + (i + 0.5) * State.TERRAIN_STEP, cz * size + (j + 0.5) * State.TERRAIN_STEP
+                local d = terrain:RayCast(id, V:new(x, 500, z), down, 1000)
+                if global.type(d) == "number" then total = total + (500 - d) end
+            end
+        end
+        return total
+    end)
+    return ok and sum or nil
+end
+
+-- Cells whose terrain differs by more than a metre in all (tolerance against rounding).
+function State.TerrainDiffers(host, here)
+    return host and here and global.math.abs(host - here) > 1.0
+end
+
 -- The park's clock: year, month, day of the month and the part of the day gone.
 function State.Clock()
     local ok, y, m, d, p = global.pcall(function()
@@ -116,7 +167,8 @@ end
 -- The local picture: time, park open, clock, guests, rides, facilities.
 function State.Read()
     local paused, speed = World.Time()
-    local s = {paused = paused, speed = speed, rides = State.Rides(), facilities = State.Facilities(), clock = State.Clock()}
+    local s = {paused = paused, speed = speed, rides = State.Rides(), facilities = State.Facilities(), clock = State.Clock(),
+        pools = State.Pools()}
     global.pcall(function() s.open = apis().park:IsParkOpenForGuests() == true end)
     global.pcall(function() s.hour, s.day = apis().park:GetTimeOfDayActual(), apis().park:GetParkDay() end)
     global.pcall(function() s.guests = apis().guests:GetNumGuests() end)
@@ -147,6 +199,13 @@ function State.Lines(s, chunks)
     if #open > 0 then
         local parts = chunks(open)
         for i, text in global.ipairs(parts) do lines[#lines+1] = "fs|" .. i .. "|" .. #parts .. "|" .. text end
+    end
+    local pools = {}
+    for key, p in global.pairs(s.pools or {}) do pools[#pools+1] = key .. ":" .. (p.open and "1" or "0") end
+    global.table.sort(pools)
+    if #pools > 0 then
+        local parts = chunks(pools)
+        for i, text in global.ipairs(parts) do lines[#lines+1] = "ps|" .. i .. "|" .. #parts .. "|" .. text end
     end
     return lines
 end
@@ -199,17 +258,18 @@ function State.ParseFacilities(text)
     return out
 end
 
--- Steps for facilities whose open state differs. tried: gid -> frame this game last set it.
-function State.FacilitySteps(host, here, hold, tried, now)
+-- Steps for facilities (or pools: kind "pool") whose open state differs. tried: gid -> frame
+-- this game last set it.
+function State.FacilitySteps(host, here, hold, tried, now, kind)
     local steps = {}
     if hold then return steps end
     local gids = {}
     for gid in global.pairs(host) do gids[#gids+1] = gid end
     global.table.sort(gids)
     for _, gid in global.ipairs(gids) do
-        local f = here[gid]
+        local f = kind == "pool" and State.Find(here, gid) or here[gid]
         if f and f.open ~= host[gid] and (not tried[gid] or now - tried[gid] >= State.FACILITY_AGAIN) then
-            steps[#steps+1] = {"facility", gid, f, host[gid]}
+            steps[#steps+1] = {kind or "facility", gid, f, host[gid]}
         end
     end
     return steps
@@ -247,16 +307,17 @@ function State.ParseRides(text)
     return out
 end
 
--- The ride here with this key; a decimetre off in each direction is the same ride (rounding).
+-- The ride (or pool) here with this key; a decimetre off in each direction is the same one
+-- (rounding).
 function State.Find(rides, key)
     if rides[key] then return rides[key], key end
-    local x, y, z = global.string.match(key, "^F(%-?%d+)_(%-?%d+)_(%-?%d+)$")
+    local prefix, x, y, z = global.string.match(key, "^([FW])(%-?%d+)_(%-?%d+)_(%-?%d+)$")
     x, y, z = global.tonumber(x), global.tonumber(y), global.tonumber(z)
     if not x then return nil end
     for dx = -1, 1 do
         for dy = -1, 1 do
             for dz = -1, 1 do
-                local other = global.string.format("F%d_%d_%d", x + dx, y + dy, z + dz)
+                local other = global.string.format("%s%d_%d_%d", prefix, x + dx, y + dy, z + dz)
                 if rides[other] then return rides[other], other end
             end
         end
@@ -315,6 +376,8 @@ function State.Apply(step)
             -- Opening fails quietly where the game cannot open it (no path): said, not retried at once.
             if step[4] and w.facilities:CanBeOpened(entity) ~= true then global.error("cannot-open") end
             raw("facilities", "SetOpen")(w.facilities, entity, step[4])
+        elseif kind == "pool" then
+            raw("pools", "SetPoolOpen")(w.pools, step[3].entity, step[4])
         end
     end)
 end

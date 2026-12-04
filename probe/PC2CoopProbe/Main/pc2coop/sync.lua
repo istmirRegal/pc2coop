@@ -545,6 +545,25 @@ local function findByPlace(gid)
     end
 end
 
+-- Pools are no placement parts: named by place, W<x>_<y>_<z> (2.4.0; before, opening or
+-- closing a pool never reached the others). Only entities of the game's own pool list.
+local function pools()
+    local ok, list = global.pcall(function() return apis().pools:GetAllPools() end)
+    return ok and global.type(list) == "table" and list or {}
+end
+
+local function findPool(gid)
+    local x, y, z = global.string.match(gid, "^W(%-?%d+)_(%-?%d+)_(%-?%d+)$")
+    if not x then return nil end
+    x, y, z = global.tonumber(x), global.tonumber(y), global.tonumber(z)
+    for _, pool in global.ipairs(pools()) do
+        local ok, key = global.pcall(placeKey, "W", pool)
+        local a, b, c = global.string.match(ok and key or "", "^W(%-?%d+)_(%-?%d+)_(%-?%d+)$")
+        if a and global.math.abs(a - x) <= 1 and global.math.abs(b - y) <= 1 and global.math.abs(c - z) <= 1 then return pool end
+    end
+    return nil
+end
+
 -- Shared id of a ride (coaster) for rides.lua: F<x>_<y>_<z> of the ride entity.
 function Sync.RideKey(entity)
     local ok, key = global.pcall(placeKey, "F", entity)
@@ -594,6 +613,9 @@ function Sync.EntityToGid(entity)
     if okS and isStation then return placeKey("S", entity) end
     local okR, isRide = global.pcall(function() return w.rides:IsRide(entity) end)
     if okR and isRide then return placeKey("F", entity) end
+    for _, pool in global.ipairs(pools()) do
+        if pool == entity then return placeKey("W", entity) end
+    end
     -- Staff and mascots (crew.lua): the host's id or the raw name.
     if Crew.IsMember(entity) then
         local ref = Crew.Ref(entity)
@@ -605,6 +627,7 @@ end
 function Sync.GidToEntity(gid)
     local first = global.string.sub(gid, 1, 1)
     if first == "F" or first == "S" then return findByPlace(gid) end
+    if first == "W" then return findPool(gid) end
     if first == "C" then return Crew.Find(global.string.sub(gid, 2)) end
     local part = globalToLocal[gid] or (first == "P" and global.tonumber(global.string.sub(gid, 2)))
     if not part or not apis().placement:PlacementPartExists(part) then return nil end
@@ -908,10 +931,32 @@ local function applyAppearance(w, items)
     if h then commit(w, h) end
 end
 
+-- A scenery name this game does not know ends the game inside CreateNewPart (test copy
+-- 2026-12-04: access violation for an unknown name). A Workshop item the player has not
+-- subscribed to, a mod's object: left out here and reported once (sync:content-unknown).
+-- Known names have a prefab of their own name or "<name>_game" (FindPrefab, as viz.lua).
+local unknownSaid = {}
+function Sync.KnownResource(name)
+    if global.type(name) ~= "string" or name == "" then return false end
+    local E = global.api.entity
+    local okArt, art = global.pcall(E.FindPrefab, name)
+    if okArt and art ~= nil then return true end
+    local okGame, game = global.pcall(E.FindPrefab, name .. "_game")
+    return okGame and game ~= nil
+end
+
+local function unknown(op)
+    if Sync.KnownResource(op.resource) then return false end
+    emit("sync:content-unknown|" .. op.gid .. "|" .. op.resource .. (unknownSaid[op.resource] and "|again" or ""))
+    unknownSaid[op.resource] = true
+    return true
+end
+
 local function applyUpsert(op)
     local w, api = apis(), global.api
     local part = globalToLocal[op.gid]
     local exists = part and w.placement:PlacementPartExists(part)
+    if not exists and unknown(op) then return end
     -- Outside the boundary here (FEAT-084): left as it is, no error, no new sync.
     if (exists and fenced(part)) or (not exists and outsideAt(op)) then emit("sync:fenced|" .. op.gid); return end
     local hierarchy = w.editors:CreateUndoOperationsHierarchy()
@@ -967,6 +1012,8 @@ local function applyUpserts(run)
             local exists = part and w.placement:PlacementPartExists(part)
             if (exists and fenced(part)) or (not exists and outsideAt(op)) then
                 emit("sync:fenced|" .. op.gid)   -- outside the boundary here (FEAT-084)
+            elseif not exists and unknown(op) then
+                -- not known to this game: nothing made, see unknown()
             else
                 local token = api.entity.CreateRequestCompletionToken()
                 local object
@@ -1321,6 +1368,14 @@ function Sync.Tick()
             -- DLC - the parks then differ by one cable instead of a reload for the friend.
             if global.string.find(global.tostring(failure), "utility", 1, true) then
                 emit("sync:utility-skip|" .. global.tostring(seq) .. "|" .. global.tostring(failure))
+                if inbound[1] then lastSeq = inbound[1].seq; global.table.remove(inbound, 1) end
+                task, applying, grouped = nil, false, false
+                return
+            end
+            -- A live version of a ride someone is still building (rides.lua): the final one at the
+            -- end of editing follows, so this one is only left out, not a reason to reload.
+            if head and head.fields and head.fields[1] == "Y" and head.fields[6] == "live" then
+                emit("sync:ride-live-skip|" .. global.tostring(seq) .. "|" .. global.tostring(failure))
                 if inbound[1] then lastSeq = inbound[1].seq; global.table.remove(inbound, 1) end
                 task, applying, grouped = nil, false, false
                 return

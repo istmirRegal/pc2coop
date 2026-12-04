@@ -150,3 +150,18 @@ Streckeneditor bleibt Phase D.
 
 Gelände und Wasser in den Prüfsummen sind nicht begonnen: Ihr Zustand ist im Spiel als Voxel
 bzw. Volumen gespeichert, ein Lese-Aufruf dafür ist nicht gefunden.
+
+## 10. Stand Phase D (2026-12-04)
+
+| Teil | Gebaut | Geprüft |
+|---|---|---|
+| Achterbahn live | FEAT-250: Bahn im Editor geht höchstens alle 5 s raus, wenn sie sich ändert | Unit-Tests; Testkopie: Editor offen, Live- und End-Fassung gesendet, Live-Zeile eingebaut. Kein Streckenstück gebaut, zwei PCs offen |
+| Absturzschutz | FEAT-251: unbekannte Objektnamen werden nicht gebaut | Unit-Tests; Testkopie: vorher Absturz, jetzt Hinweis |
+| Pools | FEAT-252: nach Ort benannt, auf/zu für alle, im Bild | Unit-Tests; Testkopie mit Pool aus Spiel-Bauplan |
+| Gelände | FEAT-253: Höhensummen je Feld, nur Meldung | Unit-Tests; Testkopie liest Summen |
+| Feuerwerk, Shows | **nicht gebaut** | Testkopie: Sequenzer (`FWK_Prop_Sequencer`) lässt sich setzen und kommt als Szenerie an; `GetIsTriggerSequenceRunningAndCurrentTime` auf einem leeren Sequenzer beendete das Spiel. Die programmierte Show selbst wird nicht übertragen (eigene Bearbeitung im Sequenzer) |
+
+Gelernt: Unbekannte Namen beenden das Spiel in `CreateNewPart`; Lese-Aufrufe ohne passende
+Argumente (`api.time.GetTimeScaleRate()`, Sequenz-Zustand eines leeren Sequenzers,
+`attractions:IsOpen` und Nachbarn) ebenso. Jeder neue Aufruf wird deshalb einzeln in der
+Testkopie geprüft, bevor die Mod ihn benutzt.

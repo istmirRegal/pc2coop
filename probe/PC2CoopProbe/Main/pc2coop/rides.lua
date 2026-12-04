@@ -13,7 +13,11 @@
 -- Water slides hang on a flume platform: the platform with all its slides is one unit
 -- (its key is the platform's place), as the game's own blueprint save does it.
 --
--- Wire (through the session, host orders): ride|<old key>|<new key>|<file>[|<dlc>]
+-- Live (Phase D, 2.4.0): while a ride is open in the track editor and changes, it goes out
+-- every LIVE_FRAMES as well (ride|...|<dlc>|live); the others see the track grow. Checked in
+-- the test copy: the editor (PlayerInteractionHandler:OpenTrackEditMode) holds no preview
+-- while nothing is dragged, and SaveBlueprintToFile works while it is open.
+-- Wire (through the session, host orders): ride|<old key>|<new key>|<file>[|<dlc>[|live]]
 --   old "-": the ride is new.  new "-" and file "-": the ride was removed.
 --   dlc: the DLC bits the ride needs (FEAT-038); the host passes on none a player lacks.
 -- Keys are the shared ride ids of sync (F<x>_<y>_<z>, decimetres of the ride entity).
@@ -46,6 +50,8 @@ local SCAN_FRAMES = 45
 local KEEP_FILES = 40
 local kept = {}            -- ride -> true: stays here only (a DLC another player lacks), said once
 local sentAt = {}          -- key -> frame this game last sent a ride under it (S2 for rides)
+local LIVE_FRAMES = 300    -- a ride open in the track editor goes out this often while it changes
+local live = {}            -- ride -> {print, frame}: what the others last got while it is edited
 
 local function apis() return global.api.world.GetWorldAPIs() end
 
@@ -193,10 +199,11 @@ local function onTrackEdit(trackEntity, bEditing)
     if bEditing then
         local was = known and known[ride]
         editing[ride] = was and was.key or keyOf(ride) or "-"
+        live[ride] = {print = was and was.print, frame = frames}
         emit("rides:editing|" .. global.tostring(editing[ride]))
     elseif editing[ride] then
         queue(ride, editing[ride])
-        editing[ride] = nil
+        editing[ride], live[ride] = nil, nil
     end
 end
 
@@ -304,7 +311,38 @@ local function send(j)
     remember(file)
     if known and not j.flat then known[j.ride] = state end
     sentAt[key] = frames
+    if j.live then
+        -- The others have it under this key now: the next version swaps it (a new ride, "-"
+        -- at first, would otherwise stand there twice).
+        if editing[j.ride] then editing[j.ride] = key end
+        emit("sync:ride|" .. j.old .. "|" .. key .. "|" .. file .. global.string.format("|%.0f|live", need))
+        return
+    end
     emit("sync:ride|" .. j.old .. "|" .. key .. "|" .. file .. (need > 0 and global.string.format("|%.0f", need) or ""))
+end
+
+-- The print of a unit being edited (a flume platform's covers all its slides).
+local function unitPrint(ride)
+    if platformOf(ride) == nil and isTracked(ride) then return printOf(ride) end
+    local state = current()[ride]
+    return state and state.print
+end
+
+-- Rides open in the track editor here that changed since the others last got them.
+local function liveCheck()
+    for ride, key in global.pairs(editing) do
+        local l = live[ride]
+        local waiting = job ~= nil
+        for _, j in global.ipairs(jobs) do if j.ride == ride then waiting = true end end
+        if l and not waiting and frames - l.frame >= LIVE_FRAMES then
+            local print = unitPrint(ride)
+            l.frame = frames
+            if print and print ~= l.print then
+                l.print = print
+                jobs[#jobs+1] = {ride = ride, old = key, after = frames, live = true}
+            end
+        end
+    end
 end
 
 local function settling(key) return key and settle[key] and frames < settle[key] end
@@ -378,6 +416,10 @@ function Rides.Tick(busy)
     if frames % SCAN_FRAMES == 0 then
         local ok, failure = global.pcall(scan)
         if not ok then emit("rides:scan-error|" .. global.tostring(failure)) end
+    end
+    if frames % 30 == 0 and global.next(editing) then
+        local ok, failure = global.pcall(liveCheck)
+        if not ok then emit("rides:live-error|" .. global.tostring(failure)) end
     end
 end
 

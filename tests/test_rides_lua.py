@@ -131,6 +131,35 @@ class RidesTests(unittest.TestCase):
         self.assertEqual(list(self.lua.eval('saved').values()), ['/run/pc2coop-ride-76561190000000001-1.blueprint=10'])
         self.assertEqual(list(self.lua.eval('trackedrides.notified').values()), ['10:true', '10:false'])   # game still told
 
+    def test_a_ride_open_in_the_editor_goes_out_live_while_it_changes(self):
+        # Phase D: the others see the track grow; every 5 s at most, only when it changed.
+        self.lua.execute('apis.trackedrides:NotifyTrackedRideOfTrackEdit(10, true)')
+        self.tick(400)
+        self.assertEqual(self.sent(), [], 'unchanged: nothing')
+        self.lua.execute('rides[10].size = 60')
+        self.tick(400)
+        self.assertEqual(self.sent(), ['sync:ride|F100_0_200|F100_0_200|pc2coop-ride-76561190000000001-1.blueprint|0|live'])
+        self.lua.execute('rides[10].size = 70')
+        self.tick(100)
+        self.assertEqual(len(self.sent()), 1, 'not more often than every 5 s')
+        self.tick(300)
+        self.assertEqual(self.sent()[-1], 'sync:ride|F100_0_200|F100_0_200|pc2coop-ride-76561190000000001-2.blueprint|0|live')
+        self.lua.execute('apis.trackedrides:NotifyTrackedRideOfTrackEdit(10, false)')
+        self.tick(160)
+        self.assertEqual(self.sent()[-1], 'sync:ride|F100_0_200|F100_0_200|pc2coop-ride-76561190000000001-3.blueprint',
+                         'the final version at the end of editing, as before')
+
+    def test_a_new_ride_sent_live_is_swapped_afterwards_not_doubled(self):
+        self.lua.execute('rides[20] = {x = 300, z = 400, tracked = true, size = 10}')
+        self.lua.execute('apis.trackedrides:NotifyTrackedRideOfTrackEdit(20, true)')
+        self.lua.execute('rides[20].size = 20')
+        self.tick(400)
+        self.lua.execute('rides[20].size = 25')
+        self.tick(400)
+        lines = [line for line in self.sent() if '|F300_0_400|' in line]
+        self.assertTrue(lines, self.sent())
+        self.assertTrue(all(line.split('|')[1] == 'F300_0_400' for line in lines[1:]), lines)
+
     def test_scan_finds_new_moved_and_removed_rides(self):
         self.lua.execute('rides[20] = {x = 5, z = 6, tracked = true, size = 10}')   # from a blueprint
         self.lua.execute('rides[30] = {x = 7, z = 8, tracked = false, size = 10}')  # flat ride: not ours

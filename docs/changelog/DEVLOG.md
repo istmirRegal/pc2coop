@@ -3,6 +3,20 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-04 – 2.4.0: Sync-Grundlage Phase D (Achterbahn live, Absturzschutz, Pools, Gelände)
+
+- Baupläne des Spiels liegen im Spielordner (`Blueprints/…`), `/run/` ist der Spielordner: Pool
+  und Achterbahn per `LoadBlueprintFromFile` + Composite + `SetTransform` in den Testpark gesetzt.
+- Absturz gefunden: Szenerie-Zeile mit unbekanntem Namen → Zugriffsfehler in `CreateNewPart`
+  (zweimal reproduziert). Schutz `Sync.KnownResource` (FEAT-251), danach kein Absturz.
+- Pools: `GetAllPools/IsPool/GetIsPoolOpen/SetPoolOpen` sicher, keine Szenerie-Kennung →
+  `W`-Orte (FEAT-252); vorher ging Pool auf/zu nie raus.
+- Streckeneditor: `PlayerInteractionHandler:OpenTrackEditMode(ride)`; im Editor keine Vorschau
+  ohne Ziehen, `SaveBlueprintToFile` geht → Live-Fassungen alle 5 s (FEAT-250), Empfang geprüft.
+- Feuerwerk: Sequenzer heißt `FWK_Prop_Sequencer` (aus `fwk_prop_sequencer_game`), setzbar;
+  `GetIsTriggerSequenceRunningAndCurrentTime` auf leerem Sequenzer: Absturz → nicht gebaut.
+- Gelände: Höhensummen je Feld (FEAT-253), nur Meldung.
+
 ## 2026-12-04 – 2.4.0: Sync-Grundlage Phase C (Läden, Uhr, Gäste)
 
 - Testkopie: Pizzastand (`Facility_Shops_Vending_PizzaPen`) als Szenerie-Zeile gesetzt –
