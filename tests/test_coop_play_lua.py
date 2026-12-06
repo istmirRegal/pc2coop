@@ -520,6 +520,117 @@ class CoopPlayTests(unittest.TestCase):
                         self.peers['300'].ops()[-3:])
         self.assertEqual(self.feed()[before:], [], 'every few seconds a new version: no news for the feed')
 
+    # Shows (FEAT-254): running state and fingerprint in the picture, the show itself on request.
+    SHOW = """
+    local Show = session._Show
+    shows, played, stopped, written = {}, {}, {}, {}
+    function encode(show)
+        local o = {"m:" .. show.mode .. ":" .. show.loop .. ":" .. (show.restrict and "1" or "0") .. ":" .. Show.Num(show.from, 4) .. ":" .. Show.Num(show.to, 4)}
+        for _, t in ipairs(show.times) do o[#o+1] = "h:" .. Show.Num(t.prop, 4) .. ":" .. t.months end
+        for _, t in ipairs(show.tracks) do
+            o[#o+1] = "t:" .. Show.Num(t.delay) .. ":" .. t.colour .. ":" .. (t.disabled and "1" or "0")
+            for _, e in ipairs(t.events) do
+                o[#o+1] = "e:" .. e.gid .. ":" .. e.kind .. ":" .. Show.Num(e.delay) .. ":" .. (e.duration and Show.Num(e.duration) or "-") .. ":" .. (e.strobe and Show.Num(e.strobe) or "-")
+            end
+        end
+        return o
+    end
+    local function find(part) for gid, s in pairs(shows) do if s.part == part then return gid, s end end end
+    Show.Sequencers = function() local o = {} for gid, s in pairs(shows) do o[gid] = {entity = s.part, part = s.part} end return o end
+    Show.Running = function(part) local _, s = find(part) if s then return s.running, s.at end end
+    Show.Duration = function() return 60 end
+    Show.Play = function(part, at) local gid, s = find(part) s.running, s.at = true, at; played[#played+1] = gid .. "@" .. string.format("%.1f", at) return true end
+    Show.Stop = function(part) local gid, s = find(part) s.running = false; stopped[#stopped+1] = gid return true end
+    Show.Items = function(part) local _, s = find(part) return s and s.items end
+    Show.PartOf = function(gid) return shows[gid] and shows[gid].part end
+    Show.GidOf = function(part) return (find(part)) end
+    Show.Write = function(part, show) local gid, s = find(part) s.items = encode(show); written[#written+1] = gid return #show.tracks, 0 end
+    session._ShowIdle = function() return true end
+    session.SHOW_PRINT_AGE = 120
+    function sync.Settled() return true end
+    """
+    HOST_ITEMS = '{"m:0:1:0:0.8334:0.3334", "t:0:100:0", "e:fw1:4:1:2:-"}'
+    SAM_ITEMS = '{"m:0:0:0:0.8334:0.3334", "t:0:100:0", "e:fw1:4:1:2:-"}'
+
+    def show_pictures(self, host, sam):
+        """host/sam: {gid: (running, at, items)} for the host's and Sam's sequencers."""
+        self.pictures({}, {})
+        for sid, shows in (('100', host), ('300', sam)):
+            peer = self.peers[sid]
+            peer.lua.execute(self.SHOW)
+            for i, (gid, (running, at, items)) in enumerate(sorted(shows.items())):
+                peer.lua.execute(f'shows["{gid}"] = {{part = {10 + i}, running = {str(running).lower()}, at = {at}, items = {items}}}')
+
+    def show_logs(self, sid, prefix):
+        return [line for line in self.peers[sid].lua.eval('logs').values() if line.startswith(prefix)]
+
+    def listed(self, sid, name):
+        return list(self.peers[sid].lua.eval(name).values())
+
+    def test_a_show_running_at_the_host_runs_at_the_player_from_the_same_point(self):
+        self.show_pictures({'seq1': (True, 5.0, self.HOST_ITEMS)}, {'seq1': (False, 0, self.HOST_ITEMS)})
+        self.state_round()
+        self.assertEqual(self.listed('300', 'played'), ['seq1@5.2'], 'from the host\'s time, plus the way over')
+        self.state_round()
+        self.assertEqual(self.listed('300', 'played'), ['seq1@5.2'], 'running within two seconds: left as it is')
+        # The host's show ended: stopped here only in the second picture without it.
+        self.peers['100'].lua.execute('shows.seq1.running = false')
+        self.state_round()
+        self.assertEqual(self.listed('300', 'stopped'), [])
+        self.state_round()
+        self.assertEqual(self.listed('300', 'stopped'), ['seq1'])
+        self.assertEqual(self.show_logs('300', 'session:show-fix|'), [], 'same show: nothing fetched')
+
+    def test_a_show_that_differs_is_fetched_from_the_host_and_written_once(self):
+        self.show_pictures({'seq1': (False, 0, self.HOST_ITEMS)}, {'seq1': (False, 0, self.SAM_ITEMS)})
+        self.state_round()
+        self.assertEqual(self.show_logs('300', 'session:show-fix|'), [], 'once may be a change on its way')
+        for _ in range(3):
+            self.state_round()
+        self.assertEqual(self.show_logs('300', 'session:show-fix|'), ['session:show-fix|seq1'])
+        self.assertTrue(self.show_logs('100', 'session:show-send|seq1|Sam|3'), self.show_logs('100', 'session:show-send|'))
+        self.assertEqual(self.listed('300', 'written'), ['seq1'])
+        self.assertEqual(self.peers['300'].lua.eval('shows.seq1.items[1]'), 'm:0:1:0:0.8334:0.3334')
+        self.assertEqual(self.show_logs('300', 'session:show-written|'), ['session:show-written|seq1|1|0'])
+        for _ in range(4):
+            self.state_round()
+        self.assertEqual(len(self.show_logs('300', 'session:show-fix|')), 1, 'the same now: not fetched again')
+        self.assertEqual(self.show_logs('300', 'session:show-offer|'), [], 'written from the host: not offered back')
+        self.assertIn('|shows=', self.peers['300'].lua.eval('session._HealthLine()'))
+
+    def test_a_show_the_player_changes_goes_to_the_host(self):
+        self.show_pictures({'seq1': (False, 0, self.HOST_ITEMS)}, {'seq1': (False, 0, self.HOST_ITEMS)})
+        for _ in range(2):
+            self.state_round()
+        self.peers['300'].lua.execute(f'shows.seq1.items = {self.SAM_ITEMS}')   # Sam edits the show
+        for _ in range(3):
+            self.state_round()
+        self.assertEqual(self.show_logs('300', 'session:show-offer|'), ['session:show-offer|seq1|3'])
+        self.assertEqual(self.listed('100', 'written'), ['seq1'])
+        self.assertEqual(self.show_logs('100', 'session:show-written|'), ['session:show-written|seq1|1|0|Sam'])
+        self.assertEqual(self.peers['100'].lua.eval('shows.seq1.items[1]'), 'm:0:0:0:0.8334:0.3334')
+        for _ in range(4):
+            self.state_round()
+        self.assertEqual(self.show_logs('300', 'session:show-fix|'), [], 'the host has the player\'s show now')
+
+    def test_the_play_button_of_a_player_plays_the_show_at_the_host(self):
+        self.show_pictures({'seq1': (False, 0, self.HOST_ITEMS)}, {'seq1': (False, 0, self.HOST_ITEMS)})
+        self.state_round()
+        self.peers['300'].lua.execute('shows.seq1.running = true; session._ShowPressed(10, true)')
+        self.pump(4)
+        self.assertEqual(self.listed('100', 'played'), ['seq1@0.0'])
+        self.assertTrue(self.show_logs('100', 'session:show-played|seq1|1|Sam|ok'))
+        self.state_round()
+        self.assertEqual(self.listed('300', 'stopped'), [], 'the player\'s own press is not turned back')
+
+    def test_a_show_that_does_not_match_its_fingerprint_is_refused(self):
+        self.show_pictures({'seq1': (False, 0, self.HOST_ITEMS)}, {'seq1': (False, 0, self.SAM_ITEMS)})
+        self.peers['300'].event('msg|100|show|seq1|1-2|1|1|m:0:1:0:0.8334:0.3334,t:0:100:0,e:fw1:4:1:2:-')
+        self.peers['300'].tick()
+        self.assertEqual(self.show_logs('300', 'session:show-refused|'), ['session:show-refused|seq1|print'])
+        self.peers['300'].lua.execute('for i = 1, 10 do session.Tick() end')
+        self.assertEqual(self.listed('300', 'written'), [])
+
     def test_park_numbers_and_notifications_come_from_the_host(self):
         self.host_ticks(40)
         park = self.peers['300'].lua.eval('session.View().park')

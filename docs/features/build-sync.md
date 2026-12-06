@@ -417,6 +417,35 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
 - **Besonderheiten:** Testkopie: Summen zweier Felder, zweimal gelesen gleich. Wasser (Seen) ist
   nicht dabei.
 
+### FEAT-254 – Feuerwerk und Shows für alle
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088
+- **Funktion:** Feuerwerk, Licht- und Effektshows aus dem Sequenzer des Spiels laufen bei allen
+  gleich. Läuft beim Host eine Show (per Knopf, zeitgesteuert oder in Schleife), läuft sie bei
+  jedem Mitspieler ab derselben Stelle (höchstens 2 s auseinander); endet sie beim Host, endet sie
+  überall. Wer eine Show baut oder ändert (Spuren, Effekte, Zeiten, Aktivierung), bei dem geht
+  sie an den Host und von dort an alle; der Abspielknopf eines Mitspielers spielt die Show beim
+  Host und damit überall.
+- **Technik:** `show.lua`: `Show.Sequencers`, `Show.Items` (Text `m:`/`h:`/`t:`/`e:`),
+  `Show.Hash`, `Show.Decode`, `Show.Write` (wie der Editor: `AddBlankSequenceItem`,
+  `AddEventItem`, Ziele `SetTriggerControlledMoveObject`, `SetSequencerTriggerSequenceMoveObject`,
+  `SetSequencerTriggerSettingsMoveObject`), `Show.Running`, `Show.Play`, `Show.Stop`,
+  `Show.Wrap` (Abspielknopf des Fensters). `session.lua`: `Session._ShowLines` (`ss` im
+  Zustandsbild), `Session._OnShows`, `Session._ShowCompare`, `Session._ShowSend` (`showfix`),
+  `Session._OnShow` (`show`, `showset`), `Session._ShowOffer`, `Session._ShowPlay`
+  (`showplay`), `Session._ShowPressed`, `Session._ShowTick` (schreibt eine Show nach der
+  anderen, nie während einer Vorschau).
+- **Besonderheiten:** Testkopie (2026-12-06): Show mit zwei Effekt-Düsen und einem Feuerwerk
+  (`DLC1_Firework_Chrysanthemum`) per Skript gebaut, gelesen, auf einem zweiten Sequenzer
+  nachgebaut (gleiche Spuren, Dauer, Aktivierung „Schleife, stündlich“), ab 1,5 s abgespielt,
+  gestoppt; Abspielknopf des Fensters über die Hülle gesehen. Mit der gebauten Mod (Host in der
+  Testkopie): `Show.Items` liest die Show (7 Einträge), `ss` geht ins Bild, die Sitzung schreibt
+  sie in einen zweiten Sequenzer (gleicher Fingerabdruck, Ziele trigger-gesteuert), der Abgleich
+  spielt ab der Stelle des Hosts und stoppt im zweiten Bild; keine Fehler im Log. Der Sequenzer gibt bei jedem Aufruf
+  ein neues Show-Objekt; mit der Objekt-Nummer statt der Teil-Nummer stürzte die Testkopie ab –
+  `show.lua` nimmt nur das Show-Objekt. Nicht übertragen: Gruppen in einer Spur und die Farben
+  von Farbwechsel-Effekten (der Effekt kommt, mit den Farben des Ziels); fehlt ein Ziel beim
+  Mitspieler, fehlt dessen Effekt (Hinweis „Eine Show kam nicht ganz an“). Mit zwei PCs ungeprüft.
+
 ### FEAT-089 – Abgleich von Fahrgeschäften und Personal
 - **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088, FEAT-083
 - **Funktion:** Fehlt einem Mitspieler ein Fahrgeschäft des Hosts acht Zustandsbilder lang

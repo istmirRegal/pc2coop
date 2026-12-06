@@ -3,6 +3,26 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-06 – 2.4.0: Feuerwerk und Shows gebaut (FEAT-254)
+
+- Skripte des Spiels entpackt (`extract_match.py`, nur Forschung): Das Fenster und der Editor
+  holen das Show-Objekt mit `sequence:GetSequencerTriggerSequence(<Teil-Nummer>)`; damit sind
+  Zustand, Dauer, Abspielen ab einer Startzeit, Stoppen, Lesen und Nachbauen sicher
+  (Testkopie, jeder Aufruf einzeln mit Log davor). Die Abstürze vom Vormittag kamen von der
+  Objekt-Nummer.
+- Testkopie: Sequenzer + zwei `FX_Nozzle_Explosion` + `DLC1_Firework_Chrysanthemum` als
+  Szenerie-Zeilen gesetzt, Show per Skript wie der Editor gebaut, gelesen, auf einem zweiten
+  Sequenzer nachgebaut (Dauer, Art, Aktivierung „Schleife, stündlich“ gleich), ab 1,5 s gespielt.
+  Fensterknopf: die Hülle auf dem Modul wird vom Fenster benutzt (`partID`, `play`).
+- Eigener Fehler: Probe rief `EditExistingPart(nil)` auf, als ein Sequenzer nicht platziert war →
+  Absturz der Testkopie. `show.lua` prüft Teile direkt vor jeder Bearbeitung.
+- Feuerwerke heißen `DLC1_Firework_…` (Tabelle `FireworkEffects` der Szenerie-Datenbank), Vorlage
+  `…_game` vorhanden: FEAT-251 lässt sie durch (geprüft, Feuerwerk gesetzt).
+- Gebaut: `show.lua`, `ss` im Zustandsbild, `showfix`/`show`/`showset`/`showplay`; 13 neue Tests.
+- Gebaute Mod in der Testkopie (Host): Lesen, `ss`-Zeile, Schreiben über `Session._ShowTick` in
+  einen zweiten Sequenzer (gleicher Fingerabdruck), `Session._ShowCompare` spielt ab 1,5 s und
+  stoppt im zweiten Bild, Fensterknopf spielt weiter. Zwei PCs offen.
+
 ## 2026-12-06 – 2.4.0: Feuerwerk erforscht, nicht gebaut
 
 - Baupläne des Spiels lassen sich lesen (`[PlCo2BpSa][COMP]` + Deflate ab Byte 17): 16 enthalten

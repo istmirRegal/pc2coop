@@ -21,6 +21,9 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 - **Kein Absturz mehr durch fremde Objekte:** Baut ein Mitspieler ein Workshop- oder Mod-Objekt,
   das du nicht hast, wird es bei dir ausgelassen und gemeldet, statt dein Spiel zu beenden.
 - **Pools auf und zu für alle:** Pool öffnen und schließen kommt jetzt bei allen an.
+- **Feuerwerk und Shows für alle:** Shows aus dem Sequenzer (Feuerwerk, Licht, Effekte) laufen
+  bei allen zur selben Zeit, ab derselben Stelle. Wer eine Show baut oder ändert, bei dem kommt
+  sie bei allen an, und der Abspielknopf startet sie für alle.
 - **Läden, Uhrzeit und Gäste:** Läden und andere Einrichtungen sind bei allen offen oder zu wie
   beim Host. Wer nach dem Beitreten mit der Parkuhr hinterher ist, läuft kurz eine Stufe
   schneller, bis die Uhr aufgeholt hat. Die Gästezahl folgt ungefähr der des Hosts.

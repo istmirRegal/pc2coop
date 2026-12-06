@@ -195,6 +195,7 @@ const EXACT = {
     'Eine Änderung konnte hier nicht übernommen werden.': 'A change could not be applied here.',
     'Nicht gebaut: ein Fahrgeschäft aus einem DLC, das du nicht hast.': 'Not built: a ride from a DLC you do not have.',
     'Nicht gebaut: ein Objekt, das dein Spiel nicht kennt (Workshop oder Mod?).': 'Not built: an object your game does not know (Workshop or mod?).',
+    'Eine Show kam nicht ganz an: Objekte fehlen hier. „Neu synchronisieren“ holt sie ganz.': 'A show did not arrive in full: objects are missing here. "Resync" brings all of it.',
     'Rückgängig geht nur für deinen eigenen letzten Schritt - der neueste hier stammt von einem Mitspieler.':
         'Undo only works for your own last step – the latest one here is another player’s.',
     'Nur der Host ändert das Spieltempo (Sitzungsregel).': 'Only the host changes the game speed (session rule).',

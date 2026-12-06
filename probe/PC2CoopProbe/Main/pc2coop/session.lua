@@ -19,6 +19,7 @@ Session.VERSION = "2.4.0"
 -- Errors with their stack, written sparingly (guard.lua); the last messages for a report.
 Session._guard = global.require("pc2coop.guard")
 Session._State = global.require("pc2coop.state")   -- the host's live state picture (S4)
+Session._Show = global.require("pc2coop.show")     -- shows of sequencers: fireworks, lights (S4)
 Session._ring = {}
 local COLORS = {"ff6b6b", "4dabf7", "51cf66", "fcc419", "cc5de8", "ff922b", "22b8cf", "f06595"}
 local net, sync
@@ -825,7 +826,7 @@ end
 Session._rates = {}
 Session.RATE_LIMITS = {chat = {8, 300}, board = {20, 300}, ["ride-invite"] = {2, 600}, rate = {10, 600},
     time = {10, 300}, who = {30, 60}, ["take-ask"] = {6, 300}, staff = {40, 600}, fix = {30, 600}, diag = {20, 600}, cells = {3, 900},
-    crewfix = {10, 600}, ridefix = {4, 600}}
+    crewfix = {10, 600}, ridefix = {4, 600}, showfix = {6, 600}, showset = {40, 600}, showplay = {10, 600}}
 function Session._Allow(sid, kind)
     local rule = Session.RATE_LIMITS[kind]
     if not rule or sid == me then return true end
@@ -1254,6 +1255,21 @@ local function onMessage(from, payload)
                 local f = split(payload, "|")
                 Session._RideFix(from, f[2], f[3])
             end
+        elseif kind == "showfix" and players[from] then
+            -- showfix|<gid>: a show differs at the player's game in two pictures (S4, shows).
+            if stage == "park" and not players[from].lobby and Session._Allow(from, "showfix") then
+                Session._ShowSend(from, split(payload, "|")[2])
+            end
+        elseif kind == "showset" and players[from] then
+            -- showset|<gid>|<print>|<i>|<n>|<items>: the player changed a show; the host writes it.
+            if stage == "park" and not players[from].lobby and Session._Allow(from, "showset") then
+                Session._OnShow(split(payload, "|"), from)
+            end
+        elseif kind == "showplay" and players[from] then
+            -- showplay|<gid>|<1/0>: the player pressed play or stop in the show window.
+            if stage == "park" and not players[from].lobby and Session._Allow(from, "showplay") then
+                Session._ShowPlay(from, split(payload, "|"))
+            end
         elseif kind == "fix" and players[from] then
             -- fix|<gid>,<gid>,...: the player could not apply these; it gets the host's state (S1).
             if stage == "park" and not players[from].lobby and Session._Allow(from, "fix") then
@@ -1303,6 +1319,10 @@ local function onMessage(from, payload)
             Session._OnFacilities(split(payload, "|"), "pool")
         elseif kind == "ts" then
             Session._OnTerrain(split(payload, "|"))
+        elseif kind == "ss" then
+            Session._OnShows(split(payload, "|"))
+        elseif kind == "show" then
+            Session._OnShow(split(payload, "|"))
         elseif kind == "sum" then
             Session._OnSum(split(payload, "|"))
         elseif kind == "list" then
@@ -1839,6 +1859,7 @@ end
 function Session.Init(logger, diagnostic, syncModule, parkManager)
     emit, net, sync, manager = logger, diagnostic, syncModule, parkManager
     Session._State.Init(sync and sync.RideKey, sync and sync.EntityToGid)
+    Session._Show.Init(sync and sync.EntityToGid, sync and sync.GidToEntity)
     Session._guard.Init(function(line) emit(line); Session._Diag(line) end, function() Session._DumpRing("first-error") end)
     global.pcall(function() gameVersion = clean(global.api.game.GetVersionString()) end)
     if context == "park" then
@@ -3039,9 +3060,9 @@ function Session._HealthLine()
     local host = Session._hostState or {}
     return global.string.format("heal=%d|healed=%d|stuck=%d|fixed=%d|open=%d|overlap=%d|desync=%s|sums=%d|cells=%d|found=%d",
         h.heal, h.healed, h.stuck, h.fixed, open, h.overlap, desync and "1" or "0", h.sums or 0, h.cells or 0, h.found or 0)
-        .. global.string.format("|state=%d|clock=%s/%s|guests=%s/%s|crew=%d|rides=%d|behind=%s|terrain=%d", h.state or 0, global.tostring(host.hour or "-"),
-        global.tostring(h.hour or "-"), global.tostring(host.guests or "-"), global.tostring(h.guests or "-"), h.crew or 0, h.rides or 0,
-        h.behind and global.string.format("%.4f", h.behind) or "-", h.terrain or 0)
+        .. global.string.format("|state=%d|clock=%s/%s|guests=%s/%s|crew=%d|rides=%d|behind=%s|terrain=%d|shows=%d", h.state or 0,
+        global.tostring(host.hour or "-"), global.tostring(h.hour or "-"), global.tostring(host.guests or "-"), global.tostring(h.guests or "-"),
+        h.crew or 0, h.rides or 0, h.behind and global.string.format("%.4f", h.behind) or "-", h.terrain or 0, h.shows or 0)
 end
 
 function Session._DiagTick()
@@ -3277,6 +3298,12 @@ function Session._StateTick()
     if #targets == 0 then return end
     local ok, lines = global.pcall(function() return Session._State.Lines(Session._State.Read(), Session._Chunks) end)
     if not ok then emit("session:state-error|" .. global.tostring(lines)); return end
+    local okS, shows = global.pcall(Session._ShowLines)
+    if okS then
+        for _, line in global.ipairs(shows) do lines[#lines+1] = line end
+    else
+        emit("session:show-error|" .. global.tostring(shows))
+    end
     for _, sid in global.ipairs(targets) do
         for _, line in global.ipairs(lines) do send(sid, line) end
     end
@@ -3447,6 +3474,262 @@ function Session._OnTerrain(f)
     end)
 end
 
+-- Shows: fireworks, light and effect shows (show.lua, SYNC_GRUNDLAGE.md section 11) -----------
+-- With every picture the host sends each sequencer's running state, the show's time and a
+-- fingerprint of its show and activation (ss). A player plays or stops its own so that it runs
+-- where the host's runs (SHOW_DRIFT seconds apart at most) and asks for a show whose fingerprint
+-- differs in two pictures in a row (showfix); the host sends it (show) and the player writes it
+-- into its sequencer. A show this player changed goes to the host (showset), which writes it and
+-- so passes it on with its next picture. The play button of the show window goes to the host too
+-- (showplay). Fingerprints are taken a few sequencers per picture; shows are written one at a
+-- time, never while a preview runs or a remote change goes in.
+Session.SHOW_DRIFT = 2.0
+Session.SHOW_LEAD = 0.2          -- seconds the host's show ran on while the picture travelled
+Session.SHOW_PRINTS = 8          -- sequencers fingerprinted per picture
+Session.SHOW_PRINT_AGE = 600     -- frames a fingerprint is used before it is taken again
+Session.SHOW_HOLD = 600          -- frames a show the player changed or played waits for the host
+Session.SHOW_ASK_AGAIN = 1800    -- frames before the same show of the host is asked for again
+Session.SHOW_PIECES = 16
+
+function Session._ShowPrint(gid, part)
+    local items = Session._Show.Items(part)
+    local p = {at = frames, print = items and Session._Show.Hash(items) or nil, items = items}
+    Session._showPrints[gid] = p
+    return p
+end
+
+function Session._SortedKeys(t)
+    local out = {}
+    for key in global.pairs(t) do out[#out+1] = key end
+    global.table.sort(out)
+    return out
+end
+
+-- Host: the shows' part of the picture (ss|i|n|<gid>:<running 0/1>:<time>:<print>,...).
+function Session._ShowLines()
+    local list = Session._Show.Sequencers()
+    local budget, items = Session.SHOW_PRINTS, {}
+    for _, gid in global.ipairs(Session._SortedKeys(list)) do
+        local s, p = list[gid], Session._showPrints[gid]
+        if (not p or frames - p.at >= Session.SHOW_PRINT_AGE) and budget > 0 then
+            budget = budget - 1
+            p = Session._ShowPrint(gid, s.part)
+        end
+        local running, at = Session._Show.Running(s.part)
+        if running ~= nil then
+            items[#items+1] = gid .. ":" .. (running and "1" or "0") .. ":" .. Session._Show.Num(at, 2) .. ":" .. (p and p.print or "-")
+        end
+    end
+    local lines = {}
+    if #items == 0 then return lines end
+    local parts = Session._Chunks(items)
+    for i, text in global.ipairs(parts) do lines[#lines+1] = "ss|" .. i .. "|" .. #parts .. "|" .. text end
+    return lines
+end
+
+function Session._ShowHeld(gid)
+    return Session._showHold[gid] and frames - Session._showHold[gid] < Session.SHOW_HOLD
+end
+
+-- Player: a piece of the shows' part of the picture.
+function Session._OnShows(f)
+    if role ~= "client" or memory.phase ~= "live" then return end
+    if f[2] == "1" then Session._showBox = {} end
+    if not Session._showBox or not Session._Piece(Session._showBox, f, 2) then return end
+    local text = global.table.concat(Session._showBox.parts, ",")
+    Session._showBox = nil
+    local host, n = {}, 0
+    for item in global.string.gmatch(text, "[^,]+") do
+        local gid, running, at, print = global.string.match(item, "^([%w_%.%-]+):([01]):([%d%.]+):([%d%-]+)$")
+        at = global.tonumber(at)
+        if gid and #gid <= 64 and at and at == at and at <= Session._Show.MAX_SECONDS and n < Session._Show.MAX_SEQUENCERS
+            and (print == "-" or global.string.match(print, "^%d+%-%d+$")) then
+            n = n + 1
+            host[gid] = {running = running == "1", at = at, print = print ~= "-" and print or nil}
+        end
+    end
+    Session._ShowCompare(host)
+end
+
+-- Player: run, stop and fetch what differs from the host's shows.
+function Session._ShowCompare(host)
+    local Show = Session._Show
+    local mine = Show.Sequencers()
+    for _, gid in global.ipairs(Session._SortedKeys(host)) do
+        local h, s = host[gid], mine[gid]
+        local running, at = nil, nil
+        if s and not Session._ShowHeld(gid) then running, at = Show.Running(s.part) end
+        if running ~= nil then
+            if h.running and (not running or global.math.abs(at - h.at) > Session.SHOW_DRIFT) then
+                Session._showStop[gid] = nil
+                local length = Show.Duration(s.part)
+                if not length or h.at < length - 0.5 then
+                    local ok, failure = Show.Play(s.part, h.at + Session.SHOW_LEAD)
+                    Session._health.shows = (Session._health.shows or 0) + 1
+                    emit("session:show-play|" .. gid .. "|" .. Show.Num(h.at, 2) .. "|" .. (ok and "ok" or global.tostring(failure)))
+                end
+            elseif running and not h.running then
+                -- Stopped only in the second picture: a show may just have started here first.
+                Session._showStop[gid] = (Session._showStop[gid] or 0) + 1
+                if Session._showStop[gid] >= 2 then
+                    Session._showStop[gid] = nil
+                    local ok, failure = Show.Stop(s.part)
+                    emit("session:show-stop|" .. gid .. "|" .. (ok and "ok" or global.tostring(failure)))
+                end
+            else
+                Session._showStop[gid] = nil
+            end
+        end
+    end
+    if Session._showJob or #Session._showQueue > 0 or Session._Unsettled() then return end
+    -- This game's fingerprints; one that changed without a show from the host is the player's own
+    -- change and goes to the host.
+    local budget = Session.SHOW_PRINTS
+    for _, gid in global.ipairs(Session._SortedKeys(mine)) do
+        local p, h = Session._showPrints[gid], host[gid]
+        local stale = not p or frames - p.at >= Session.SHOW_PRINT_AGE
+        local differs = p and h and h.print and p.print ~= h.print and frames - p.at >= 120
+        if (stale or differs) and budget > 0 then
+            budget = budget - 1
+            p = Session._ShowPrint(gid, mine[gid].part)
+            if p.print and Session._showMine[gid] and p.print ~= Session._showMine[gid] then Session._ShowOffer(gid, p) end
+            if p.print then Session._showMine[gid] = p.print end
+        end
+    end
+    for _, gid in global.ipairs(Session._SortedKeys(host)) do
+        local h, p, asked = host[gid], Session._showPrints[gid], Session._showAsked[gid]
+        if mine[gid] and h.print and p and p.print and p.print ~= h.print and not Session._ShowHeld(gid) then
+            Session._showOdd[gid] = (Session._showOdd[gid] or 0) + 1
+            if Session._showOdd[gid] >= 2 and Session._showWrote[gid] ~= h.print
+                and (not asked or asked.print ~= h.print or frames - asked.at >= Session.SHOW_ASK_AGAIN) then
+                Session._showAsked[gid], Session._showOdd[gid] = {print = h.print, at = frames}, 0
+                Session._health.shows = (Session._health.shows or 0) + 1
+                emit("session:show-fix|" .. gid)
+                send(hostId, "showfix|" .. gid)
+                break   -- one show per picture
+            end
+        else
+            Session._showOdd[gid] = nil
+        end
+    end
+end
+
+-- Player: a show changed here goes to the host.
+function Session._ShowOffer(gid, p)
+    if role ~= "client" or not hostId or not p.items then return end
+    local parts = Session._Chunks(p.items)
+    if #parts > Session.SHOW_PIECES then emit("session:show-offer|" .. gid .. "|too-big"); return end
+    Session._showHold[gid] = frames
+    for i, text in global.ipairs(parts) do send(hostId, "showset|" .. gid .. "|" .. p.print .. "|" .. i .. "|" .. #parts .. "|" .. text) end
+    emit("session:show-offer|" .. gid .. "|" .. #p.items)
+end
+
+-- Host: one of its shows to a player that asked (showfix).
+function Session._ShowSend(sid, gid)
+    if not Session._Show.ValidGid(gid) then return end
+    local part = Session._Show.PartOf(gid)
+    local items = part and Session._Show.Items(part)
+    if not items then emit("session:show-send|" .. gid .. "|missing"); return end
+    local print, parts = Session._Show.Hash(items), Session._Chunks(items)
+    if #parts > Session.SHOW_PIECES then emit("session:show-send|" .. gid .. "|too-big"); return end
+    for i, text in global.ipairs(parts) do send(sid, "show|" .. gid .. "|" .. print .. "|" .. i .. "|" .. #parts .. "|" .. text) end
+    emit("session:show-send|" .. gid .. "|" .. clean(nameOf(sid)) .. "|" .. #items)
+end
+
+-- A show in pieces: from the host (show, player) or from a player (showset, host; from = sender).
+-- Checked whole (fingerprint, show.lua's Decode), then written in turn (Session._ShowTick).
+function Session._OnShow(f, from)
+    if from then
+        if role ~= "host" then return end
+    elseif role ~= "client" or memory.phase ~= "live" then
+        return
+    end
+    local gid, print = f[2], f[3]
+    if not Session._Show.ValidGid(gid) or global.type(print) ~= "string" or not global.string.match(print, "^%d+%-%d+$") then return end
+    local n = global.tonumber(f[5])
+    if not n or n > Session.SHOW_PIECES then return end
+    local key = global.tostring(from or "host") .. "|" .. gid
+    local box = Session._showIn[key]
+    if not box or box.print ~= print then
+        box = {print = print}
+        Session._showIn[key] = box
+    end
+    if not Session._Piece(box, f, 4) then return end
+    Session._showIn[key] = nil
+    local items = {}
+    for item in global.string.gmatch(global.table.concat(box.parts, ","), "[^,]+") do items[#items+1] = item end
+    if Session._Show.Hash(items) ~= print then emit("session:show-refused|" .. gid .. "|print"); return end
+    local show, why = Session._Show.Decode(items)
+    if not show then emit("session:show-refused|" .. gid .. "|" .. global.tostring(why)); return end
+    for i = #Session._showQueue, 1, -1 do
+        if Session._showQueue[i].gid == gid then global.table.remove(Session._showQueue, i) end
+    end
+    Session._showQueue[#Session._showQueue+1] = {gid = gid, show = show, print = print, from = from}
+    if #Session._showQueue > 32 then global.table.remove(Session._showQueue, 1) end
+end
+
+-- Host: a player pressed play or stop in a show window.
+function Session._ShowPlay(sid, f)
+    local gid, play = f[2], f[3]
+    if not Session._Show.ValidGid(gid) or (play ~= "1" and play ~= "0") then return end
+    local part = Session._Show.PartOf(gid)
+    if not part then return end
+    local ok, failure
+    if play == "1" then ok, failure = Session._Show.Play(part, 0) else ok, failure = Session._Show.Stop(part) end
+    emit("session:show-played|" .. gid .. "|" .. play .. "|" .. clean(nameOf(sid)) .. "|" .. (ok and "ok" or global.tostring(failure)))
+end
+
+-- Player: the show window's play button of this game (show.lua wraps it).
+function Session._ShowPressed(part, play)
+    if role ~= "client" or not hostId or memory.phase ~= "live" then return end
+    local gid = Session._Show.GidOf(part)
+    if not gid then return end
+    Session._showHold[gid] = frames
+    send(hostId, "showplay|" .. gid .. "|" .. (play and "1" or "0"))
+    emit("session:show-press|" .. gid .. "|" .. (play and "1" or "0"))
+end
+
+-- Nothing else is changing the park here: no preview of the player, no remote change.
+function Session._ShowIdle()
+    if Session._Unsettled() then return false end
+    local ok, previewing = global.pcall(function() return global.api.undo.IsPreviewingChangeList() end)
+    return ok and previewing ~= true
+end
+
+function Session._ShowTick()
+    if not role then return end
+    if frames % 60 == 0 then global.pcall(Session._Show.Wrap, Session._ShowPressed) end
+    local job = Session._showJob
+    if job then
+        local ok, failure = global.coroutine.resume(job.co)
+        if not ok then
+            Session._showJob = nil
+            emit("session:show-write|" .. job.gid .. "|" .. global.tostring(failure))
+        elseif global.coroutine.status(job.co) == "dead" then
+            Session._showJob = nil
+        end
+        return
+    end
+    local nextShow = Session._showQueue[1]
+    if not nextShow or not Session._ShowIdle() then return end
+    global.table.remove(Session._showQueue, 1)
+    local part = Session._Show.PartOf(nextShow.gid)
+    if not part then emit("session:show-write|" .. nextShow.gid .. "|missing"); return end
+    Session._showJob = {gid = nextShow.gid, co = global.coroutine.create(function()
+        local written, skipped = Session._Show.Write(part, nextShow.show)
+        local p = Session._ShowPrint(nextShow.gid, part)
+        Session._showWrote[nextShow.gid] = nextShow.print
+        if p.print then Session._showMine[nextShow.gid] = p.print end
+        Session._health.shows = (Session._health.shows or 0) + 1
+        emit("session:show-written|" .. nextShow.gid .. "|" .. written .. "|" .. skipped
+            .. (nextShow.from and ("|" .. clean(nameOf(nextShow.from))) or ""))
+        if skipped > 0 and role == "client" and not Session._showTold[nextShow.gid] then
+            Session._showTold[nextShow.gid] = true
+            toast("Eine Show kam nicht ganz an: Objekte fehlen hier. „Neu synchronisieren“ holt sie ganz.", "ff922b")
+        end
+    end)}
+end
+
 -- Player: "loaded" (or "live") reaches the host or is sent again. Lost after a hung
 -- connection (fuzz test, 2.4.0), the host never sent board, rules and the objects that changed
 -- during the load; the player built in a park the host did not know it had.
@@ -3481,6 +3764,9 @@ function Session._ResetChecks()
     Session._crewOdd, Session._crewMiss, Session._crewTries, Session._crewKnown, Session._crewIn = {}, {}, {}, {}, nil
     Session._crewNoted, Session._rideFor, Session._crewFired = {}, {}, {}
     Session._terrainJob, Session._terrainIn, Session._terrainOdd = nil, nil, {}
+    Session._showBox, Session._showIn, Session._showOdd, Session._showWrote, Session._showMine = nil, {}, {}, {}, {}
+    Session._showHold, Session._showAsked, Session._showStop, Session._showQueue, Session._showJob = {}, {}, {}, {}, nil
+    Session._showPrints, Session._showTold = {}, {}
 end
 Session._staffPrefab = {}
 Session._ResetChecks()
@@ -3777,6 +4063,7 @@ function Session.Tick()
     Session._CrewTick()
     Session._LoadedTick()
     Session._TerrainTick()
+    Session._ShowTick()
     if role == "client" and memory.phase == "live" and not hostSilent and lastHostFrame > 0 and frames - lastHostFrame > 600 then
         hostSilent = true   -- the connection pill, after 30 s a question (CoopLayer.js)
     end

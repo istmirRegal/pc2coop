@@ -93,7 +93,7 @@ außer Szenerie und Bauplan-Bahnen (GitHub #2) nichts bestätigt.
 | Pause, Tempo | Zustand | geprüft | S4 |
 | Preise, Öffnen/Schließen, Kredit, Forschung | 2 | geprüft (Teile) | S4 |
 | Status Fahrgeschäft (Test, Panne, Wartung) | Test seit 2.3.1 | teilweise | S4 |
-| Feuerwerk, Shows | – | fehlt | S4 |
+| Feuerwerk, Shows | Zustandsbild + Show als Text (FEAT-254) | Testkopie (ein PC) | S4 |
 | Geld, Besucherzahl | Anzeige des Host-Werts | nur Anzeige | S4 |
 | Wetter, Tageszeit | – | fehlt | S4 |
 
@@ -161,10 +161,28 @@ bzw. Volumen gespeichert, ein Lese-Aufruf dafür ist nicht gefunden.
 | Gelände | FEAT-253: Höhensummen je Feld, nur Meldung | Unit-Tests; Testkopie liest Summen |
 | Feuerwerk, Shows | **nicht gebaut** | Testkopie: Sequenzer (`FWK_Prop_Sequencer`) lässt sich setzen und kommt als Szenerie an; `GetIsTriggerSequenceRunningAndCurrentTime` auf einem leeren Sequenzer beendete das Spiel. Die programmierte Show selbst wird nicht übertragen (eigene Bearbeitung im Sequenzer) |
 
-## 11. Feuerwerk und Shows – Forschungsstand (2026-12-06)
+## 11. Feuerwerk und Shows (2026-12-06, FEAT-254)
 
 Feuerwerk, Licht- und Animationsshows laufen in Planet Coaster 2 über einen Sequenzer
-(`FWK_Prop_Sequencer`). Was die Testkopie zeigt:
+(`FWK_Prop_Sequencer`). Feuerwerke sind Szenerie-Teile `DLC1_Firework_…` (85 Stück, Grundspiel
+und PDLC4) mit der Vorlage `…_game`; sie kommen als gewöhnliche Szenerie an (der Absturzschutz
+FEAT-251 kennt sie).
+
+**Gebaut (zweiter Teil des Tages):** Das Ablauf-Objekt kommt aus
+`sequence:GetSequencerTriggerSequence(<Teil-Nummer>)` – so holen es das Fenster des Sequenzers und
+der Editor (entpackte Skripte des Spiels: `DisplaySequencerInfoPopUpGameface`,
+`GamefaceBaseAdvancedTriggerUIMode`). Damit sind sicher (Testkopie): Zustand und Zeit
+(`GetIsTriggerSequenceRunningAndCurrentTime`), Dauer, `PlayTriggerSequence(show, <Startzeit>, true)`,
+`StopTriggerSequence`, die Spuren und Effekte lesen (`CountItems`, `GetSequenceItemFromIndex`,
+`GetSequenceItems`, `GetEventItemFromIndex`, `GetEvent…WithItemID`), eine Show nachbauen
+(`ClearItems`, `AddBlankSequenceItem`, `AddEventItem`, `SetEvent…WithItemID`,
+`SetSequenceItemWithItemID`) und über `EditExistingPart` + `SetSequencerTriggerSequenceMoveObject`
+bzw. `SetSequencerTriggerSettingsMoveObject` festschreiben. `show.lua` und das Zustandsbild (`ss`)
+setzen das um: laufende Shows starten beim Mitspieler ab der Stelle des Hosts, geänderte Shows
+gehen als Text hin und her (`showfix`, `show`, `showset`), der Abspielknopf geht an den Host
+(`showplay`). Nicht übertragen: Gruppen in Spuren, Farben von Farbwechsel-Effekten.
+
+Forschungsstand davor (Vormittag):
 
 | Frage | Ergebnis |
 |---|---|
@@ -174,10 +192,10 @@ Feuerwerk, Licht- und Animationsshows laufen in Planet Coaster 2 über einen Seq
 | Abspielknopf | `displaysequencerinfopopupgameface.PlayTriggerSequence` (Fenster über `InfoPopUpComponent:CreateAndOpenInfoPopUpForEntity`). Beim Drücken rief es `sequence:StopTriggerSequence(<Ablauf-Objekt>)` – ein internes Objekt, keine Sequenzer-Nummer. Wird nicht übertragen. |
 | Zustand lesen | `sequence:GetAllSequences()` liefert die Sequenzer-Nummern, `GetPartID` ist sicher. `GetIsTriggerSequenceRunningAndCurrentTime` und `GetDurationOfSequence` mit einer Sequenzer-Nummer beendeten die Testkopie – mit leerem Sequenzer und mit dem programmierten der Luftschleuse (Bauplan `Blueprints_SciFi_Airlock` des Spiels). Woher das Ablauf-Objekt kommt, ist nicht gefunden. |
 
-Deshalb ist kein Abgleich von Shows eingebaut: Er müsste den Zustand regelmäßig lesen, und
-ein Absturz beim Host ginge alle an. Nächster Schritt wäre, die Herkunft des Ablauf-Objekts im
-Sequenzer-Editor zu finden (`_GetRootSequence`, `PushSequenceToScenerySequencer`), dann Inhalt
-(wie Baupläne) und Zustand (wie im Zustandsbild) zu übertragen.
+Die Abstürze kamen also von der falschen Nummer (Objekt- statt Teil-Nummer, und ohne das
+Show-Objekt dazwischen), nicht vom Lesen an sich. Ein weiterer Absturz der Testkopie kam von
+einem eigenen Probe-Skript: `EditExistingPart` mit einem Teil, das nicht platziert wurde –
+`show.lua` prüft jedes Teil direkt vor dem Bearbeiten.
 
 Gelernt: Unbekannte Namen beenden das Spiel in `CreateNewPart`; Lese-Aufrufe ohne passende
 Argumente (`api.time.GetTimeScaleRate()`, Sequenz-Zustand eines leeren Sequenzers,

@@ -46,6 +46,9 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `diag` | Text (≤ 300 Zeichen, lange Zahlen → `<id>`) | Sync-Fehler, Lua-Fehler, Gesundheitszeile und `lastrun …` des Mitspielers für das Log des Hosts (S5), seit 2.4.0 | FEAT-087 |
 | `ridefix` | key, `missing`/`extra` | ein Fahrgeschäft fehlt hier oder gibt es nur hier, acht Zustandsbilder lang: Host schickt seins nur an diesen Spieler oder entfernt es überall (S2 Fahrgeschäfte), seit 2.4.0 | FEAT-089 |
 | `crewfix` | Kennung (`w…`) | ein in dieser Sitzung eingestelltes Mitglied fehlt hier: Host schickt dessen `W` noch einmal (S2 Personal), seit 2.4.0 | FEAT-089 |
+| `showfix` | gid des Sequenzers | der Fingerabdruck dieser Show weicht in zwei Zustandsbildern ab: Host schickt seine Show (`show`), seit 2.4.0 | FEAT-254 |
+| `showset` | gid, Fingerabdruck, i, n, Einträge | der Spieler hat diese Show geändert: Host prüft sie und schreibt sie in seinen Sequenzer, das nächste Bild gibt sie weiter | FEAT-254 |
+| `showplay` | gid, `1`/`0` | Abspielen/Stopp im Fenster des Sequenzers: Host spielt oder stoppt seine Show | FEAT-254 |
 | `loadfailed` | – | Park ließ sich nicht laden | FEAT-031 |
 
 ## Host → Gast
@@ -88,6 +91,8 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `ts` | runde, i, n, `feld=summe`,… | Summe der Geländehöhen je 64-m-Feld, jede Minute (Phase D) | FEAT-253 |
 | `rs` | i, n, `key:<o/c/t><kaputt 0/1>:<Zustand 0–100>`,… | Fahrgeschäfte des Zustandsbilds, Teile ≤ 3600 Zeichen (S4) | FEAT-088 |
 | `crew` | runde, i, n, `ref=rohname`,… | Personal des Hosts alle 30 s (S2 Personal), seit 2.4.0 | FEAT-089 |
+| `ss` | i, n, `gid:<läuft 0/1>:<Zeit s>:<Fingerabdruck a-b oder ->`,… | Sequenzer des Zustandsbilds: läuft die Show, an welcher Stelle, welche Show | FEAT-254 |
+| `show` | gid, Fingerabdruck, i, n, Einträge (`m:` Aktivierung, `h:` Uhrzeit, `t:` Spur, `e:` Effekt; siehe `show.lua`) | Antwort auf `showfix`: Show und Aktivierung eines Sequenzers, in Teilen ≤ 3600 Zeichen, höchstens 16 | FEAT-254 |
 | `chat` | name, farbe, text | Chat | FEAT-035 |
 
 ## Zeilen in `ops` (Host → Spiel, über `Sync.Receive`)
@@ -235,14 +240,22 @@ eine Tempostufe schneller auf bzw. ist nah genug), `state-fix|guests|<Grenze>` (
 folgt dem Host) und `state-fix|facility|<gid>` (Einrichtung auf/zu). Phase D: `state-fix|pool|<W-Ort>`
 (Pool auf/zu, Schritt `pool`, FEAT-252), `terrain-differ` (`<Anzahl>|<Felder>`: Gelände weicht zwei Runden lang ab)
 und `terrain-error` (FEAT-253); `sync-health` hat dazu `terrain`. Beim Spieler meldet der Sync
-`content-unknown` (FEAT-251).
+`content-unknown` (FEAT-251). Shows (FEAT-254): `show-play` (`<gid>|<Zeit>|ok/Fehler`: Show läuft hier
+ab der Stelle des Hosts), `show-stop`, `show-fix` (Spieler fragt nach der Show), `show-send` (Host
+schickt sie, `<gid>|<Name>|<Einträge>` oder `missing`/`too-big`), `show-written`
+(`<gid>|<Effekte>|<ausgelassen>[|<Name>]`: Show geschrieben, beim Host mit dem Namen des Spielers), `show-write`
+(Schreiben ging nicht), `show-refused` (`print` oder Grund aus `Show.Decode`), `show-offer`
+(Spieler schickt seine geänderte Show), `show-press` (Spieler drückte Abspielen/Stopp),
+`show-played` (Host spielte sie dafür) und `show-error` (Host konnte die Sequenzer nicht lesen);
+`sync-health` hat dazu `shows`.
 
 ## Schutz gegen Fluten und kaputte Werte (seit 2.0.0)
 
 Der Host nimmt je Mitspieler und Art höchstens so viele Nachrichten pro Zeitfenster an
 (`Session.RATE_LIMITS`, Frames bei 60 fps): `chat` 8/5 s, `board` 20/5 s, `ride-invite`
 2/10 s, `rate` 10/10 s, `time` 10/5 s, `who` 30/1 s, `take-ask` 6/5 s, `staff` 40/10 s, seit 2.4.0
-`fix` 30/10 s, `diag` 20/10 s, `cells` 3/15 s, `crewfix` 10/10 s, `ridefix` 4/10 s. Was darüber liegt, wird
+`fix` 30/10 s, `diag` 20/10 s, `cells` 3/15 s, `crewfix` 10/10 s, `ridefix` 4/10 s, `showfix` 6/10 s,
+`showset` 40 Teile/10 s, `showplay` 10/10 s. Was darüber liegt, wird
 verworfen (einmal `session:rate-limited|<sid>|<art>` im Log). Der Host selbst ist nicht
 begrenzt. Zahlen für Orte und Winkel (`pres`, `ping`, `pg`, Replay-Vektoren) müssen endlich und
 höchstens 1e6 (Replay 1e7) groß sein. Bauplan-Dateien (`pc2coop-ride-<id>-<n>.blueprint`) nimmt
