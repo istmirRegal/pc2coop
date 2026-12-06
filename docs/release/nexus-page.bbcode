@@ -1,0 +1,128 @@
+[size=5][b]PC2Coop – build one park together, live[/b][/size]
+
+PC2Coop adds live multiplayer to Planet Coaster 2 over Steam. One player hosts, friends join, and everyone builds in the [b]same park at the same time[/b] – every path, ride, coaster and piece of scenery appears for the others while it is being built. No server, no ports, no extra program: install the mod, host, invite your Steam friends.
+
+[color=#ff9933][b]Work in progress.[/b] Many things are shared already, some are not (see the lists below). Most of it has only been tested by one person with a simulated second player, not yet in real rounds with several PCs. Expect bugs, save often, and please report problems (see the end of this page).[/color]
+
+[size=4][b]What you need[/b][/size]
+[list]
+[*]Your own Steam copy of Planet Coaster 2 – on Windows, or on Linux through Steam/Proton.
+[*][url=https://www.nexusmods.com/planetcoaster2/mods/1]ACSE[/url] (the mod loader) – every player.
+[*]The [b]same PC2Coop version[/b] for every player. The lobby tells you who has to update.
+[*]Players must be Steam friends of the host. Up to 8 players per session.
+[/list]
+
+[size=4][b]Install – one way is enough[/b][/size]
+[list=1]
+[*][b]Vortex:[/b] "Mod Manager Download", then "Deploy". Done.
+[*][b]Setup:[/b] get PC2Coop-Setup.exe from [url=https://github.com/istmirRegal/pc2coop/releases]GitHub releases[/url], double-click, "Install". It fetches the mod, checks it and looks for updates later. If Windows says "Windows protected your PC": "More info" → "Run anyway" (the program is not signed).
+[*][b]By hand:[/b] copy the folder Mod\PC2CoopProbe from the ZIP into <game folder>\Win64\ovldata. Afterwards Win64\ovldata\PC2CoopProbe\Main.ovl is there.
+[*][b]Linux:[/b] get PC2Coop-Linux-install.sh from GitHub and run "bash PC2Coop-Linux-install.sh".
+[/list]
+The mod's texts follow the game's language: German or English.
+
+[size=4][b]How to play[/b][/size]
+[b]Host[/b]
+[list=1]
+[*]Main menu → [b]Multiplayer[/b] → [b]Start session[/b]. (Already in a park? Open the multiplayer window with F7 → Start session – you host this park.)
+[*]Invite friends in the Players tab (or through the Steam overlay).
+[*]Pick the park: a saved park, a new sandbox park or a park of your franchise. It is sent to everyone automatically.
+[/list]
+[b]Join[/b]
+[list=1]
+[*]Accept the Steam invitation – or open Multiplayer and join a friend's session. Without an invitation the host is asked first.
+[*]Wait while the park loads. Then you build together.
+[/list]
+
+[size=4][b]Controls[/b][/size]
+[list]
+[*][b]F7[/b] or the round [b]Multiplayer[/b] button at the top left: open/close the multiplayer window (tabs Players, Plan, History, Settings).
+[*][b]Middle mouse button[/b] (short click): ping a spot for everyone. Right after your ping, a menu appears there: invite the team to a test ride, ride along, ask for a takeover, pin a comment, propose a build, mark a build area or a meeting point.
+[*][b]Enter[/b]: chat. [b]Esc[/b] closes it.
+[*]Click a player at the top right: your camera follows them.
+[*][b]Ctrl+Z[/b] / Undo: undoes only [i]your own[/i] last step.
+[/list]
+[b]Visitor mode[/b] (walk your park as a guest; others see your figure):
+[list]
+[*][b]WASD[/b] walk, [b]Shift[/b] run, [b]mouse[/b] look around
+[*][b]E[/b] use an entrance or a shop, [b]F[/b] list of rides (ride along, rate rides)
+[*][b]V[/b] first person ↔ third person, [b]T[/b] (hold) emote wheel
+[*][b]Tab[/b] back to building
+[/list]
+
+[size=4][b]What PC2Coop adds[/b][/size]
+[list]
+[*][b]Building together, live:[/b] scenery, paths, terrain, flat rides, coasters (you see them grow in the track editor), pools, water slides, power cables. Things someone is holding are locked for the others.
+[*][b]One park for everyone:[/b] the host's park is the real one. Pause and speed, park opening hours, prices, research, loans, ride status, breakdowns and repairs, shops, staff and mascots, fireworks and light shows are the same for everyone.
+[*][b]See each other:[/b] name tags, where everyone is looking, what they are holding, who built what.
+[*][b]Plan together[/b] (Plan tab): a shared board with build areas, tasks, build proposals with votes, comments and meeting points – shown as markers in the park.
+[*][b]History tab:[/b] "since your last visit", park events (breakdowns, stuck guests …), checkpoints that are only restored when everyone agrees.
+[*][b]Session rules[/b] (Settings tab): who may change the game speed, whether others' builds may be torn down, visitor mode on/off – with presets.
+[*][b]Competitions[/b] (Settings tab): a timed build duel with separate ratings for design and technique, or co-op against the clock.
+[*][b]Visitor mode:[/b] walk around as a guest, ride rides, rate them, use emotes, buy food and drinks.
+[*][b]Staying in sync:[/b] if something does not arrive, only that object is fetched again – no reload of the whole park. If your connection drops, your game rejoins by itself. "Resync" reloads the host's park if needed.
+[/list]
+
+[size=4][b]Shared between players[/b][/size]
+[list]
+[*]Scenery: place, move, rotate, scale, clone, delete, colours and sign texts (also Workshop items, if everyone has them)
+[*]Paths, stairs, queues (drawing, brush, eraser), terrain sculpting and painting
+[*]Flat rides: place, move, delete; entrances and exits
+[*]Coasters and track rides: shared as a blueprint, and live while someone builds in the track editor
+[*]Pools (shapes, open/close), water slides, lakes and waterfalls
+[*]Power cables between utilities
+[*]Park: name, entry/fast pass/pool pass prices, open/close, loans, research, lighting times
+[*]Rides: open, close, test, ticket prices, names; breakdowns and repairs follow the host
+[*]Shops: open/close, what they sell, prices, item names, "fair price"
+[*]Staff and mascots: hire, move, fire, pay, training; mascot stages on rides
+[*]Lights on/off and night mode
+[*]Fireworks and shows from the sequencer: the programme, colours and fades, timing and the play button
+[*]Pause, game speed, park clock; the number of guests roughly follows the host
+[/list]
+
+[size=4][b]Not shared yet[/b][/size]
+If you change one of these, only you see it. Use "Resync" (multiplayer window) to get the host's state back.
+[list]
+[*]Ride settings in the ride window: wait times and load rules, number of trains and cars, train speed, ride and train colours, ride music, variants
+[*]Maintenance buttons (repair, service, refurbish) clicked by a player who is not the host
+[*]Renaming flat rides, objects, staff and staff posts
+[*]Staff schedules, work zones, fixed work places, lifeguard and security posts
+[*]Shop extras: "set all prices", priority pass, arcade machines, souvenir displays, shop radio; hotels
+[*]Speakers and music, billboards (image, on/off, sound), animated scenery triggers, heaters, water pumps, security cameras, vista points, time machine effects; music, speakers and cameras of shows
+[*]Queue time signs, pool water colour, park zones, sandbox settings changed during a session
+[*]Editing paths or pools with the handle widget (you get a note)
+[*]Individual guests: every PC simulates its own guests; only numbers and messages come from the host
+[*]Weather: not checked yet whether it is the same on every PC
+[*]Career, challenges and scenarios
+[*]Content a player does not own (DLC, Workshop, other mods) is not built for that player – they get a note
+[/list]
+
+[size=4][b]What has been tested[/b][/size]
+[list]
+[*][b]With two real PCs:[/b] joining, sending the park, building scenery, coasters as blueprints (earlier versions).
+[*][b]In the game, alone, with a simulated second player:[/b] almost everything in "Shared between players", including fireworks and shows, breakdowns, shops, staff and live coasters.
+[*][b]Automatically:[/b] about 580 tests of the mod's code run before every release.
+[*][b]Not tested yet with several real players:[/b] everything new in 2.4.0, long sessions with three or more players, lakes, staff over a whole day, the visitor mode with real players.
+[/list]
+
+[size=4][b]Crashes and known problems[/b][/size]
+[list]
+[*]Objects a player does not have (Workshop item without subscription, objects from other mods) used to crash that player's game. Since 2.4.0 they are left out with a note.
+[*]Rides from a DLC another player lacks cannot be placed (you see who is missing it).
+[*]Very large blueprints can make the game stutter for a moment while they arrive.
+[*]"Not in sync" at the top: press "Resync". "No connection to the host": wait a moment – your game reconnects; otherwise leave and join again.
+[*]Two players editing the same object: the second one is undone and told who was faster.
+[*]After a crash: start the game again and join again – the session remembers you.
+[*]Hosts: save often. Checkpoints in the History tab can bring everyone back to an earlier state.
+[/list]
+
+[size=4][b]Something wrong? Please report it[/b][/size]
+In the multiplayer window, tab [b]Settings[/b] → [b]Create problem report[/b]. A file appears on your desktop – send it on GitHub (Issues) or Discord. Steam IDs and the other players' names are replaced in it, chat is never in it.
+
+[size=4][b]Links and credits[/b][/size]
+[list]
+[*]Source code, releases and issues: [url=https://github.com/istmirRegal/pc2coop]github.com/istmirRegal/pc2coop[/url] (MIT licence)
+[*][url=https://www.nexusmods.com/planetcoaster2/mods/1]ACSE[/url] by ilodev – the mod loader PC2Coop runs on (separate download, separate licence)
+[*]PC2CoopDiagnostic.dll is the mod's small helper for Steam networking. It is not signed, so some antivirus programs may warn about it; its source is on GitHub.
+[*]Made with the help of AI tools (see the AI disclosure).
+[/list]

@@ -5,61 +5,65 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 
 ## Unveröffentlicht
 
-## 2.4.0 – 2026-11-25 (privater Testbuild)
+## 2.4.0 – noch nicht veröffentlicht (privater Testbuild)
 
-- **Synchron bleiben statt neu laden:** Kann dein Spiel eine Änderung eines Mitspielers nicht
-  übernehmen, holt es sich den Stand dieses einen Objekts vom Host, statt dass du den ganzen Park
-  neu laden musst. „Nicht synchron“ erscheint erst, wenn das auch nach mehreren Versuchen nicht klappt.
-- **Abweichungen werden gesucht:** Alle 30 Sekunden vergleichen Host und Mitspieler die Szenerie
-  Feld für Feld und gleichen an, was nicht passt – auch Dinge, die unterwegs verloren gingen.
-- **Pannen, Pause, Park offen – bei allen gleich:** Alle zwei Sekunden schickt der Host den
-  Zustand seines Parks. Bricht beim Host ein Fahrgeschäft zusammen, steht es bei allen still,
-  und wenn sein Mechaniker es repariert, läuft es überall wieder. Pause, Tempo, Park öffnen und
-  schließen sowie offen/zu/Testbetrieb jedes Fahrgeschäfts gleichen sich ebenso an.
+Fast alles, was im Park passiert, ist jetzt bei allen gleich – und ein häufiger Absturz ist weg.
+Mit zwei echten PCs ist diese Version noch nicht getestet.
+
+**Neu im Multiplayer**
+- **Feuerwerk und Shows:** Shows aus dem Sequenzer (Feuerwerk, Licht, Effekte) laufen bei allen
+  zur selben Zeit, ab derselben Stelle. Wer eine Show baut oder ändert, bei dem kommt sie bei
+  allen an – auch Farbwechsel mit ihren Farben und Überblendungen –, und der Abspielknopf
+  startet sie für alle.
+- **Pannen, Pause, Park offen:** Bricht beim Host ein Fahrgeschäft zusammen, steht es bei allen
+  still; repariert es sein Mechaniker, läuft es überall wieder. Pause, Tempo, Park öffnen und
+  schließen und offen/zu/Testbetrieb jedes Fahrgeschäfts sind bei allen gleich.
 - **Achterbahnen live:** Baut jemand eine Achterbahn im Streckeneditor, sehen die anderen sie
   wachsen, nicht erst nach dem Verlassen des Editors.
-- **Kein Absturz mehr durch fremde Objekte:** Baut ein Mitspieler ein Workshop- oder Mod-Objekt,
-  das du nicht hast, wird es bei dir ausgelassen und gemeldet, statt dein Spiel zu beenden.
-- **Pools auf und zu für alle:** Pool öffnen und schließen kommt jetzt bei allen an.
-- **Feuerwerk und Shows für alle:** Shows aus dem Sequenzer (Feuerwerk, Licht, Effekte) laufen
-  bei allen zur selben Zeit, ab derselben Stelle. Wer eine Show baut oder ändert, bei dem kommt
-  sie bei allen an – auch Farbwechsel mit ihren Farben und Überblendungen –, und der
-  Abspielknopf startet sie für alle.
-- **Läden, Uhrzeit und Gäste:** Läden und andere Einrichtungen sind bei allen offen oder zu wie
-  beim Host. Wer nach dem Beitreten mit der Parkuhr hinterher ist, läuft kurz eine Stufe
-  schneller, bis die Uhr aufgeholt hat. Die Gästezahl folgt ungefähr der des Hosts.
-- **Fehlende Fahrgeschäfte und Personal kommen nach:** Fehlt dir ein Fahrgeschäft des Hosts,
-  schickt er es dir noch einmal; Personal, das beim Host gekündigt hat, geht auch bei dir.
-- **Nach einem Verbindungsabbruch wieder dabei:** Dein Spiel meldet sich selbst wieder beim
-  Host, statt in der Lobby hängen zu bleiben.
-- **Fehlersuche mit einem Log:** Fehler der Mitspieler und wie ihr letzter Spielstart endete
-  landen im Log des Hosts (Steam-IDs ersetzt). Nach einer Runde reicht der Problembericht des Hosts.
-- **Kein Neuladen in Schleife mehr:** Bäume außerhalb der Parkgrenze werden nicht mehr abgeglichen.
-  Das Spiel verschiebt manche davon selbst, und ein Freund war dadurch immer wieder „nicht mehr
-  synchron“ und lud den Park neu.
-- **Weniger Meldungen:** Hinweise wie „Laden nicht erreichbar“ oder „kein Strom“ zeigt jedes Spiel
-  selbst; vom Host kommen nur noch die übrigen Meldungen, höchstens eine derselben Art alle 30 Sekunden.
-- Ein Kabel, dessen Enden ein Mitspieler nicht hat, fehlt nur bei ihm – ohne Neuladen.
-- **Sauberere Anzeige:** Lange Titel im Brett und im Markierungsmenü enden auf „…“ statt mitten im
-  Wort abgeschnitten. Namensschilder im Park bleiben einzeilig (lange Namen etwas kleiner). Über dem
-  Markierungsmenü liegen keine Namensschilder mehr.
-- Verbindungen zwischen Versorgungskomponenten werden beim Setzen und Trennen erfasst. Die anderen Spieler lösen die beiden Endpunkte in ihrem eigenen Park auf.
-- Bei Workshop-Szenerie reisen die verfügbaren Farbkanäle, Schildtexte und die gelesene Einzelteilgröße mit den Bauteilen. Ein fehlendes Workshop-Abo erfordert dafür keinen zusätzlichen Download. Benötigte Spielinhalte müssen vorhanden sein.
-- Bei einer gehaltenen Auswahl mit fehlendem Vorschaumodell bleiben die verfügbaren Geister den richtigen Objekten zugeordnet.
+- **Personal und Maskottchen:** Einstellen, Verschieben und Entlassen gilt für alle, ebenso
+  Gehalt und Schulung. Wer beim Host kündigt, geht auch bei dir.
+- **Läden, Uhrzeit, Gäste:** Läden sind bei allen offen oder zu wie beim Host; was ein Laden
+  verkauft, eigene Warennamen und „fairer Preis“ gelten für alle. Wer nach dem Beitreten mit der
+  Parkuhr hinterher ist, holt auf. Die Gästezahl folgt ungefähr der des Hosts.
+- **Pools:** Öffnen und Schließen kommt jetzt bei allen an.
+- **Mehr Einstellungen für alle:** Lichter an/aus und ihr Nachtmodus, Maskottchen-Bühnen an
+  Bahnen und der Name eines Fahrgeschäfts.
+- **Markierungen und Brett verbunden:** Markierst du (Mittelklick) einen Eintrag des Bretts,
+  kannst du ihn direkt abhaken, ändern oder löschen. „Merken“ macht eine Markierung zu einer
+  Aufgabe an der Stelle.
 
-- **Markierungen und Brett verbunden:** Markierst du (Mittelklick) einen Eintrag des Bretts, kannst du
-  ihn direkt abhaken, ändern oder löschen. „Merken“ macht eine Markierung zu einer Aufgabe an der
-  Stelle. Im Reiter „Planen“ lassen sich alle Einträge abhaken und ändern.
-- **Mehr Einstellungen für alle:** Was ein Laden verkauft, eigene Warennamen und „fairer Preis“,
-  Lichter an/aus und ihr Nachtmodus, Maskottchen-Bühnen an Bahnen, Gehalt und Schulung von
-  Personal und der Name eines Fahrgeschäfts gelten jetzt bei allen.
-- **Personal und Maskottchen für alle:** Wer Hausmeister, Mechaniker, Verkäufer, Rettungs-
-  schwimmer, Fahrgeschäft-Personal, Sicherheitsleute oder ein Maskottchen einstellt, verschiebt
-  oder entlässt, tut das jetzt für alle. Ein Maskottchen aus einem DLC, das jemandem fehlt, bleibt
-  bei dir (mit Hinweis).
-- **Wege kommen an:** Baute ein Mitspieler mehrere Wege kurz hintereinander, kam beim anderen
-  keiner davon an. Jetzt wird jeder Weg einzeln gebaut, und ein fehlerhafter Weg nimmt die
-  anderen nicht mehr mit.
+**Abstürze**
+- **Fremde Workshop- oder Mod-Objekte:** Baute ein Mitspieler ein Objekt, das dein Spiel nicht
+  kennt (Workshop-Abo oder Mod fehlt), stürzte dein Spiel ab. Jetzt wird es bei dir ausgelassen
+  und du bekommst einen Hinweis.
+
+**Behobene Fehler**
+- **Synchron bleiben statt neu laden:** Kann dein Spiel eine Änderung nicht übernehmen, holt es
+  sich nur dieses eine Objekt vom Host neu, statt den ganzen Park neu zu laden. Alle 30 Sekunden
+  wird außerdem verglichen, ob irgendwo etwas fehlt, und es wird nachgeholt.
+- **Kein Neuladen in Schleife mehr:** Bäume außerhalb der Parkgrenze ließen einen Freund immer
+  wieder „nicht mehr synchron“ werden.
+- **Wege kommen an:** Mehrere Wege kurz hintereinander kamen beim anderen nicht an.
+- **Fehlende Fahrgeschäfte kommen nach:** Fehlt dir eins des Hosts, schickt er es dir noch einmal.
+- **Nach einem Verbindungsabbruch wieder dabei:** Dein Spiel meldet sich selbst wieder beim Host,
+  statt in der Lobby hängen zu bleiben.
+- Ein Kabel, dessen Enden ein Mitspieler nicht hat, fehlt nur bei ihm – ohne Neuladen.
+
+**Bedienung**
+- **Weniger Meldungen:** „Laden nicht erreichbar“, „kein Strom“ und Ähnliches zeigt jedes Spiel
+  selbst; vom Host kommt dieselbe Art höchstens alle 30 Sekunden.
+- **Sauberere Anzeige:** Lange Titel enden auf „…“, Namensschilder bleiben einzeilig und liegen
+  nicht mehr über dem Markierungsmenü.
+
+**Für Tester**
+- Fehler der Mitspieler und wie ihr letzter Spielstart endete stehen im Log des Hosts (Steam-IDs
+  ersetzt). Nach einer Runde reicht der Problembericht des Hosts.
+
+**Technisches (nur zur Info)**
+- Verbindungen zwischen Versorgungskomponenten werden beim Setzen und Trennen übertragen.
+- Workshop-Szenerie: Farbkanäle, Schildtexte und Größe reisen mit; ein fehlendes Workshop-Abo
+  braucht dafür keinen Download, die benötigten Spielinhalte aber schon.
+- Gehaltene Auswahl mit fehlendem Vorschaumodell: die Geister bleiben den richtigen Objekten zugeordnet.
 
 ## 2.3.1 – 2026-11-22
 

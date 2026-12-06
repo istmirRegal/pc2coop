@@ -62,3 +62,6 @@ Spiel-Update anpassen.
    (Wunsch des Eigners); nur das neueste Release hat Dateien. Setup findet Updates über
    `releases/latest` und braucht beide Dateien.
 3. Dieselbe ZIP (ohne Setup) an den Eigner geben; er lädt sie bei Nexus hoch. Nexus nimmt keine .exe.
+4. Beschreibung der Nexus-Seite: `docs/release/nexus-page.bbcode` (Englisch, BBCode) vorher auf den
+   Stand der Version bringen – Listen „Shared“, „Not shared yet“, „What has been tested“. Der Eigner
+   kopiert sie bei Nexus in die Beschreibung.

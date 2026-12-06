@@ -203,3 +203,33 @@ Gelernt: Unbekannte Namen beenden das Spiel in `CreateNewPart`; Lese-Aufrufe ohn
 Argumente (`api.time.GetTimeScaleRate()`, Sequenz-Zustand eines leeren Sequenzers,
 `attractions:IsOpen` und Nachbarn) ebenso. Jeder neue Aufruf wird deshalb einzeln in der
 Testkopie geprüft, bevor die Mod ihn benutzt.
+
+## 12. Was noch nicht geteilt wird – Prüfung der Spielfenster (2026-12-07)
+
+Vorgehen: 296 Fenster- und Hilfsskripte des Spiels entpackt und dekompiliert (nur Forschung,
+nichts davon im Repository), jeder Aufruf `<Schnittstelle>:<Funktion>`, der etwas ändert,
+gesammelt und mit dem verglichen, was die Mod weitergibt (Replay-Listen, Zustandsbild,
+`show.lua`, Personal, Bahnen, Szenerie). Zwei Funde dazu: Die Einstellungen im Fenster eines
+Fahrgeschäfts laufen über Lua-Datastore-Komponenten des Spiels (z. B. Wartezeiten über
+`rides:SetStationLoadRules`), und die Bahn-Suche in `rides.lua` vergleicht nur Ort und Größe –
+Züge und Farben einer Bahn fallen ihr nicht auf. Nichts davon ist als Absturzursache bekannt;
+die Folge ist, dass nur der Ändernde die Änderung sieht („Neu synchronisieren“ holt den Stand
+des Hosts).
+
+| Bereich | Funktionen des Spiels (Beispiele) | Möglicher Weg |
+|---|---|---|
+| Fahrgeschäft: Betrieb | `rides:SetStationLoadRules`, `rides:SetStationMergeRules`, Züge über `api.track` (`SetNumTrains`, `SetNumCarsPerTrain`, `DeleteTrain`, `ReorderTrain`, `SetFrictionMultiplier`), Tempo über die Datastore-Komponente | Replay mit Station; bei Zügen die Bahn neu als Bauplan |
+| Fahrgeschäft: Aussehen, Musik | `flatrides:SetFlexiColourForSemanticTag`, `SetPatternForSemanticTag`, `SetRideVariant`, `SetCustomTexture`, `SetRideMusic`, `api.track` `SetMaterialFlexiColourForTrack`, `ridestation:SetPlatformMaterialFlexicolourForSemanticTag` | Replay; Bahnen als Bauplan |
+| Wartung durch Mitspieler | `ridestation:RequestRepair`/`RequestService`/`RequestRefurbishment`/`RequestCancel…`, `SetBreakdownsDisabledForRideStation`, `SetTicketPriceLocked`, `attractions:SetShouldAutoHire`, Generatoren über `infrastructure:Request…` | Replay an den Host |
+| Namen | `flatrides:SetRideName`, `scenery:OverridePropName`, `staff:SetStaffUIName`, `staff:SetPostName`, `flumes:SetFlumePlatformName`, `pools:SetPoolDesignerOverrideName`, `park:SetParkZoneName_PlayerOverride` | Replay |
+| Personal | `staff:Schedule…` (Dienstplan, Zone, feste Orte), `SetLifeguardAssignedPost`, `SetSecurityAssignedPost`, `SetFlexiColourForTag` | Replay mit Personal-Kennung (`crew.lua`) |
+| Läden, Hotels | `facilities:SetAllShopItemPrice`, `SetPriorityPassSold`, Souvenir-Auslagen, `park:SetArcadeMachine…`, `gameaudio:SetShopRadioEnabled`, Hotel-Funktionen `park:…_MoveObject`, `scenery_signage:SetGuestDestinationAdvertDestinations` | Replay; Hotels über Teile-Daten |
+| Szenerie-Einstellungen | Lautsprecher (`gameaudio:SetSpeaker…`), Billboards (`scenery:SetCustomTexture_On`, `SetBillboardIsOn`, `SetBillboardMuted`), animierte Szenerie (`sequence:SetTriggerType`, `SetLoopAnim`, `SetTriggerDurationPart`), `scenery:SetHeaterIsOn`, `SetWaterPumpSpeed`, `SetSecurityCameraIsOn`, `SetLightCookieName`, Aussichtspunkte, Zeitmaschine (`sequence:SetRideCam…`), Musik, Lautsprecher und Kameras von Shows | Replay bzw. Teile-Daten wie bei Shows |
+| Kleinere Fenster | Warteschlangen-Tafeln (`rides:SetQueueTimeSign…`), Pool-Wasserfarbe (`pools:SetPoolWaterColourData`), Parkzonen-Symbol | Replay |
+| Sandkasten-Einstellungen in der Sitzung | `managers.sandboxsettingsmanager` (Strom, Müll, Wetterfolgen, Geld, Forschung, Personal …) | Zustandsbild |
+| Park-Aktionen | `park:RepairVandalisedItem`, `RepairAllVandalisedItems`, `FillBin`, `rides:PurgeAllRideGuests`, `guests:EjectGuestsFromPark` | Replay an den Host |
+| Wetter | keine Lese-Funktion für das aktuelle Wetter gefunden | erst prüfen, ob es überall gleich ist |
+
+Bewusst lokal: Kamera, Werkzeug-Einstellungen (Pinsel, Raster), Fotomodus, Heatmaps,
+Hervorhebungen, einzelne Gäste. Jede neue Funktion wird vor dem Einbau in der Testkopie
+einzeln geprüft (Argumente: Objekt-, Teil- oder Stationsnummer).

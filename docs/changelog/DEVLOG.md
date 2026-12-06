@@ -3,6 +3,17 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-07 – 2.4.0: Lückenprüfung der Spielfenster, Changelog für Spieler, Nexus-Seite
+
+- 296 Fenster- und Hilfsskripte des Spiels dekompiliert, jeder ändernde Aufruf mit dem verglichen,
+  was die Mod weitergibt: Liste in `SYNC_GRUNDLAGE.md` §12, Paket P13 in der Roadmap. Die
+  Namensliste der Welt-Schnittstellen aus dem Spiel ist unvollständig (`rides:SetStationLoadRules`
+  fehlte) – darum aus dem Quelltext der Skripte gesammelt, nicht aus der Liste.
+- Changelog 2.4.0 nach Spieler-Sicht gegliedert (Neu im Multiplayer, Abstürze, Behobene Fehler,
+  Bedienung, Technisches am Ende).
+- Neue Beschreibung der Nexus-Seite: `docs/release/nexus-page.bbcode` (Installieren, Spielen,
+  Tasten, was geteilt wird und was nicht, was getestet ist, Absturz-Hinweise).
+
 ## 2026-12-06 – 2.4.0: Shows – Farbwechsel mit Farben, Gruppen geklärt (FEAT-254)
 
 - Gruppen: In den Skripten des Spiels (Disassembly, der Decompiler zeigte leere Funktionen) tun
