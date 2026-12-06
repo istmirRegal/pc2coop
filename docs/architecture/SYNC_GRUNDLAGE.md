@@ -161,6 +161,24 @@ bzw. Volumen gespeichert, ein Lese-Aufruf dafür ist nicht gefunden.
 | Gelände | FEAT-253: Höhensummen je Feld, nur Meldung | Unit-Tests; Testkopie liest Summen |
 | Feuerwerk, Shows | **nicht gebaut** | Testkopie: Sequenzer (`FWK_Prop_Sequencer`) lässt sich setzen und kommt als Szenerie an; `GetIsTriggerSequenceRunningAndCurrentTime` auf einem leeren Sequenzer beendete das Spiel. Die programmierte Show selbst wird nicht übertragen (eigene Bearbeitung im Sequenzer) |
 
+## 11. Feuerwerk und Shows – Forschungsstand (2026-12-06)
+
+Feuerwerk, Licht- und Animationsshows laufen in Planet Coaster 2 über einen Sequenzer
+(`FWK_Prop_Sequencer`). Was die Testkopie zeigt:
+
+| Frage | Ergebnis |
+|---|---|
+| Kommt der Sequenzer bei den anderen an? | Ja, als gewöhnliches Szenerie-Objekt (`U`). |
+| Kommt die programmierte Show mit? | Nein. Sie steckt in den Daten des Sequenzers und wird im Sequenzer-Editor (`gamefaceadvancedtriggersequenceruimode`, `_CommitChanges`) bearbeitet; die Mod überträgt diese Daten nicht. Eine Show, die schon im Park war, als ein Freund beitrat, hat er (Park-Übertragung). Nach einer Änderung bringt „Neu synchronisieren“ sie. |
+| Wann läuft eine Show? | Nach den Einstellungen im Fenster des Sequenzers (`ActivationPlayEverySeconds`, feste Zeiten, Monate) oder per Knopf. Zeitgesteuerte Shows laufen auf jedem Spiel selbst; die Uhr holt seit Phase C auf (FEAT-088), damit sie etwa gleichzeitig starten. |
+| Abspielknopf | `displaysequencerinfopopupgameface.PlayTriggerSequence` (Fenster über `InfoPopUpComponent:CreateAndOpenInfoPopUpForEntity`). Beim Drücken rief es `sequence:StopTriggerSequence(<Ablauf-Objekt>)` – ein internes Objekt, keine Sequenzer-Nummer. Wird nicht übertragen. |
+| Zustand lesen | `sequence:GetAllSequences()` liefert die Sequenzer-Nummern, `GetPartID` ist sicher. `GetIsTriggerSequenceRunningAndCurrentTime` und `GetDurationOfSequence` mit einer Sequenzer-Nummer beendeten die Testkopie – mit leerem Sequenzer und mit dem programmierten der Luftschleuse (Bauplan `Blueprints_SciFi_Airlock` des Spiels). Woher das Ablauf-Objekt kommt, ist nicht gefunden. |
+
+Deshalb ist kein Abgleich von Shows eingebaut: Er müsste den Zustand regelmäßig lesen, und
+ein Absturz beim Host ginge alle an. Nächster Schritt wäre, die Herkunft des Ablauf-Objekts im
+Sequenzer-Editor zu finden (`_GetRootSequence`, `PushSequenceToScenerySequencer`), dann Inhalt
+(wie Baupläne) und Zustand (wie im Zustandsbild) zu übertragen.
+
 Gelernt: Unbekannte Namen beenden das Spiel in `CreateNewPart`; Lese-Aufrufe ohne passende
 Argumente (`api.time.GetTimeScaleRate()`, Sequenz-Zustand eines leeren Sequenzers,
 `attractions:IsOpen` und Nachbarn) ebenso. Jeder neue Aufruf wird deshalb einzeln in der

@@ -3,6 +3,17 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-06 – 2.4.0: Feuerwerk erforscht, nicht gebaut
+
+- Baupläne des Spiels lassen sich lesen (`[PlCo2BpSa][COMP]` + Deflate ab Byte 17): 16 enthalten
+  einen Sequenzer, keiner ein Feuerwerk. Luftschleuse (`Blueprints_SciFi_Airlock`) in den Testpark
+  gesetzt, Sequenzer über `placement:GetPartResourceName` gefunden.
+- Fenster des Sequenzers per `InfoPopUpComponent:CreateAndOpenInfoPopUpForEntity`, Abspielknopf
+  `PlayTriggerSequence` → `sequence:StopTriggerSequence(<Ablauf-Objekt>)`.
+- `GetAllSequences` und `GetPartID` sicher; `GetIsTriggerSequenceRunningAndCurrentTime` und
+  `GetDurationOfSequence` mit Sequenzer-Nummer: Absturz der Testkopie (dreimal, leer und
+  programmiert). Kein Abgleich eingebaut; Stand in `SYNC_GRUNDLAGE.md` §11.
+
 ## 2026-12-04 – 2.4.0: Sync-Grundlage Phase D (Achterbahn live, Absturzschutz, Pools, Gelände)
 
 - Baupläne des Spiels liegen im Spielordner (`Blueprints/…`), `/run/` ist der Spielordner: Pool
