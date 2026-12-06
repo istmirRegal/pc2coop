@@ -14,9 +14,12 @@
 --   h:<part of the day>:<month bits>                                     a show time
 --   t:<delay>:<colour>:<disabled 0/1>                                    a track
 --   e:<target gid>:<event type 0-10>:<delay>:<duration|->:<strobe|->     an event of that track
--- Not carried: groups inside a track and the colours of colour-change events (the event comes,
--- with the target's own colours). Events within a track are sorted, so the same show gives the
--- same text on every PC.
+--     colour events (types 5-7) add :<fade 0/1|->:<fade seconds|->:<slot>=<rgb>;...|-
+--     (the target's colour slots, e.g. Primary=16711680; test copy 2026-12-06, a floor light)
+-- Events within a track are sorted, so the same show gives the same text on every PC. Groups
+-- inside a track are not carried: the game's editor cannot make them in this version (its
+-- AddGroup/_AddItem_Group do nothing, seen in the game's own scripts); one that exists anyway
+-- counts as skipped.
 local global = _G
 local Show = {}
 
@@ -26,6 +29,8 @@ Show.MAX_EVENTS = 400
 Show.MAX_TIMES = 24
 Show.MAX_SECONDS = 3600      -- delays and durations within one show
 Show.EVENT_TYPES = 10        -- TriggerEventMessageType_0..10 (PlayForDuration .. OpenWaitCloseDoor)
+Show.COLOUR_TYPES = {[5] = true, [6] = true, [7] = true}   -- change, revert, change then revert
+Show.MAX_SLOTS = 8
 Show.WRAPPED = "components.ui.gameface.displaysequencerinfopopupgameface"
 
 local toGid = function() return nil end
@@ -146,6 +151,26 @@ Show.Num = num
 
 local function whole(value) return global.string.format("%.0f", global.tonumber(value) or 0) end
 
+-- The tail of a colour event: fade on/off, fade seconds, the colour of each slot it sets.
+local function colourTail(track, id, helper)
+    local okF, fade, seconds = global.pcall(function() return track:GetEventFadeToColourWithItemID(id), track:GetEventFadeDurationWithItemID(id) end)
+    local okC, slots = global.pcall(track.GetEventFlexiColoursWithItemID, track, id)
+    local list = {}
+    if okC and global.type(slots) == "table" then
+        for tag, uses in global.pairs(slots) do
+            local use = global.type(uses) == "table" and uses[1] or nil
+            local okI, rgb = global.pcall(helper.RGBVectorToInt, global.type(use) == "table" and use.vColour or nil)
+            if global.type(tag) == "string" and #tag <= 32 and global.string.match(tag, "^[%w_]+$") and okI and global.type(rgb) == "number"
+                and #list < Show.MAX_SLOTS then
+                list[#list+1] = tag .. "=" .. whole(rgb)
+            end
+        end
+    end
+    global.table.sort(list)
+    return ":" .. (okF and (fade == true and "1" or "0") or "-") .. ":" .. (okF and global.type(seconds) == "number" and num(seconds) or "-")
+        .. ":" .. (#list > 0 and global.table.concat(list, ";") or "-")
+end
+
 -- The show and activation of a sequencer part as items; nil, failure when it cannot be read.
 -- Second value: events not carried (groups, targets without a shared id).
 function Show.Items(part)
@@ -153,6 +178,7 @@ function Show.Items(part)
     if not show then return nil, "no-show" end
     local seq = apis().sequence
     local ok, items, skipped = global.pcall(function()
+        local helper = global.require("Components.UI.DataStore.DatastoreHelper")
         local out, skip, events = {}, 0, 0
         local t = seq:GetSequencerTriggerSettings(part)
         if global.type(t) ~= "table" then global.error("no-settings") end
@@ -178,9 +204,11 @@ function Show.Items(part)
                     -- Duration and strobe exist for some event types only (others raise an error).
                     local okD, duration = global.pcall(track.GetEventDurationWithItemID, track, id)
                     local okS, strobe = global.pcall(track.GetEventStrobeWithItemID, track, id)
-                    list[#list+1] = "e:" .. gid .. ":" .. whole(track:GetEventTypeWithItemID(id)) .. ":" .. num(track:GetEventDelayWithItemID(id))
+                    local kind = track:GetEventTypeWithItemID(id)
+                    list[#list+1] = "e:" .. gid .. ":" .. whole(kind) .. ":" .. num(track:GetEventDelayWithItemID(id))
                         .. ":" .. (okD and global.type(duration) == "number" and num(duration) or "-")
                         .. ":" .. (okS and global.type(strobe) == "number" and num(strobe) or "-")
+                        .. (Show.COLOUR_TYPES[kind] and colourTail(track, id, helper) or "")
                 end
             end
             global.table.sort(list)
@@ -255,15 +283,31 @@ function Show.Decode(items)
             track = {delay = delay, colour = colour, disabled = disabled == "1", events = {}}
             show.tracks[#show.tracks+1] = track
         elseif kind == "e:" then
-            local gid, eventType, delay, duration, strobe = global.string.match(item, "^e:([%w_%.%-]+):(%d+):([%d%.]+):([%d%.%-]+):([%d%.%-]+)$")
+            local gid, eventType, delay, duration, strobe, tail = global.string.match(item,
+                "^e:([%w_%.%-]+):(%d+):([%d%.]+):([%d%.%-]+):([%d%.%-]+)(.*)$")
             eventType, delay = count(eventType, Show.EVENT_TYPES), seconds(delay)
             local d, s = duration ~= "-" and seconds(duration) or nil, strobe ~= "-" and seconds(strobe) or nil
             if not (track and Show.ValidGid(gid) and eventType and delay) or (duration ~= "-" and not d) or (strobe ~= "-" and not s)
                 or events >= Show.MAX_EVENTS then
                 return nil, "bad-event"
             end
+            local event = {gid = gid, kind = eventType, delay = delay, duration = d, strobe = s}
+            if tail ~= "" then
+                local fade, fadeSeconds, slots = global.string.match(tail, "^:([01%-]):([%d%.%-]+):([%w_=;%-]+)$")
+                local f = fadeSeconds ~= "-" and seconds(fadeSeconds) or nil
+                if not fade or not Show.COLOUR_TYPES[eventType] or (fadeSeconds ~= "-" and not f) then return nil, "bad-colour" end
+                event.fade, event.fadeSeconds, event.colours = fade ~= "-" and fade == "1" or nil, f, {}
+                if slots ~= "-" then
+                    for entry in global.string.gmatch(slots, "[^;]+") do
+                        local tag, rgb = global.string.match(entry, "^([%w_]+)=(%d+)$")
+                        rgb = count(rgb, 16777215)
+                        if not tag or #tag > 32 or not rgb or #event.colours >= Show.MAX_SLOTS then return nil, "bad-colour" end
+                        event.colours[#event.colours+1] = {tag = tag, rgb = rgb}
+                    end
+                end
+            end
             events = events + 1
-            track.events[#track.events+1] = {gid = gid, kind = eventType, delay = delay, duration = d, strobe = s}
+            track.events[#track.events+1] = event
         else
             return nil, "bad-item"
         end
@@ -327,14 +371,26 @@ end
 -- Writes a show (from Show.Decode) into this game's sequencer part, the way the game's editor
 -- builds one (AddBlankSequenceItem, AddEventItem, SetSequenceItemWithItemID) and its window
 -- writes the activation. Inside a coroutine. Returns events written, events skipped (target
--- missing here); errors on failure.
+-- missing here); errors on failure. Setting an event's type gives it a new id (test copy
+-- 2026-12-06: 0 -> 1); everything after uses that one. Colour events are set up as the editor
+-- does (SetupFlexiColourEvent, then the colour of each slot and the fade). Targets are marked
+-- trigger-controlled first, as the editor does before it adds events: a colour event set up on
+-- a controlled target starts with all its slots (test copy 2026-12-06), on another with none.
 function Show.Write(part, show)
     local seq = apis().sequence
     local colours = global.require("Components.UI.DataStore.DatastoreHelper")
+    if not showOf(part) then global.error("no-show") end
+    local targets, written, skipped = {}, 0, 0
+    for _, t in global.ipairs(show.tracks) do
+        for _, e in global.ipairs(t.events) do
+            local target = Show.PartOf(e.gid)
+            if target then targets[target] = true end
+        end
+    end
+    markTargets(targets)
     local root = showOf(part)
     if not root then global.error("no-show") end
     root:ClearItems()
-    local targets, written, skipped = {}, 0, 0
     for i, t in global.ipairs(show.tracks) do
         local track, id = root:AddBlankSequenceItem(t.delay, t.colour, false, i - 1)
         if track == nil or id == nil then global.error("no-track") end
@@ -348,17 +404,29 @@ function Show.Write(part, show)
             if item == nil then
                 skipped = skipped + 1
             else
-                global.pcall(track.SetEventTypeWithItemID, track, item, e.kind)
+                local okT, newItem = global.pcall(track.SetEventTypeWithItemID, track, item, e.kind)
+                if okT and global.type(newItem) == "number" then item = newItem end
+                -- Duration before the fade: the game cuts a change-then-revert fade to half the
+                -- duration it has at that moment (test copy 2026-12-06).
+                if Show.COLOUR_TYPES[e.kind] then global.pcall(function() seq:SetupFlexiColourEvent(track, item, target) end) end
                 if e.duration then global.pcall(track.SetEventDurationWithItemID, track, item, e.duration) end
                 if e.strobe then global.pcall(track.SetEventStrobeWithItemID, track, item, e.strobe) end
-                targets[target] = true
+                if Show.COLOUR_TYPES[e.kind] then
+                    for _, c in global.ipairs(e.colours or {}) do
+                        global.pcall(function()
+                            local slot = apis().scenery_flexicolour:GetAssignedSlotForSemanticTag(target, c.tag)
+                            if slot ~= nil then track:SetEventColourWithItemID(item, c.tag, slot, colours.IntColourToRGBVector(c.rgb)) end
+                        end)
+                    end
+                    if e.fade ~= nil then global.pcall(track.SetEventFadeToColour, track, item, e.fade) end
+                    if e.fadeSeconds then global.pcall(track.SetEventFadeDurationWithItemID, track, item, e.fadeSeconds) end
+                end
                 written = written + 1
             end
         end
         track:SortItems()
         root:SetSequenceItemWithItemID(id, track)
     end
-    markTargets(targets)
     editPart(part, function(edit) seq:SetSequencerTriggerSequenceMoveObject(edit, root) end)
     local settings = seq:GetSequencerTriggerSettings(part)
     if global.type(settings) == "table" then

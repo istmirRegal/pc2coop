@@ -3,6 +3,23 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-06 – 2.4.0: Shows – Farbwechsel mit Farben, Gruppen geklärt (FEAT-254)
+
+- Gruppen: In den Skripten des Spiels (Disassembly, der Decompiler zeigte leere Funktionen) tun
+  `AddGroup`, `_AddGroup`, `_DropItemInGroup` und `_OpenGroup` nichts außer Runden; `_AddItem_Group`
+  ruft niemand auf. Der Knopf „Gruppe“ im Sequenzer legt in dieser Version also keine an.
+- Farbwechsel (Testkopie, Bodenleuchte `AQ_Lighting_FloorLight_01`, Slots Primary/Secondary/
+  Tertiary): `SetEventTypeWithItemID` gibt eine neue Effekt-Nummer zurück (0 → 1, 2 → 3) – vorher
+  schrieb `Show.Write` Dauer und Stroboskop auf die alte (Fehler behoben). Danach
+  `SetupFlexiColourEvent`, `GetAssignedSlotForSemanticTag`, `SetEventColourWithItemID`,
+  `SetEventFadeToColour`, `SetEventFadeDurationWithItemID`; lesen mit
+  `GetEventFlexiColoursWithItemID` (`{Slot = {{vColour, nUses}}}`) und `RGBVectorToInt`.
+- Funde: Die Überblendung von Wechsel-und-zurück wird auf die halbe aktuelle Dauer geschnitten
+  (Dauer vorher setzen); ein Farbwechsel auf einem trigger-gesteuerten Ziel beginnt mit allen
+  Slots, sonst mit keinem (Ziele vorher markieren, wie der Editor).
+- Gebaute Mod: Show mit Effekt-Düse, Farbwechsel, Wechsel-und-zurück und Stroboskop über die
+  Sitzung in einen zweiten Sequenzer geschrieben – gleicher Fingerabdruck.
+
 ## 2026-12-06 – 2.4.0: Feuerwerk und Shows gebaut (FEAT-254)
 
 - Skripte des Spiels entpackt (`extract_match.py`, nur Forschung): Das Fenster und der Editor

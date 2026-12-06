@@ -1,7 +1,9 @@
 """show.lua (FEAT-254): shows of the game's sequencers (fireworks, light and effect shows) read
 as checked text, written into another sequencer the way the game's editor builds one, played
 and stopped. The fake sequence API answers like the test copy did (2026-12-06): a new show
-object every call, duration and strobe only for some event types, groups inside tracks."""
+object every call, duration and strobe only for some event types, groups inside tracks, a new
+item id when an event's type is set, colour slots and fades for colour events (the fade of a
+change-then-revert event cut to half its duration)."""
 from pathlib import Path
 import unittest
 try:
@@ -40,12 +42,35 @@ function Track:GetEventDurationWithItemID(id) local item = byId(self, id) if not
 function Track:GetEventStrobeWithItemID(id) local item = byId(self, id) if item.kind ~= 3 then error("This is not a valid Trigger Event") end return item.strobe end
 function Track:AddEventItem(delay, part, mode, colour)
     assert(type(colour) == "table", "colour")
-    local id = #self.data.items
+    local id = -1      -- the game never gives an id twice (test copy: 0, type set -> 1, next event 2)
+    for _, other in ipairs(self.data.items) do if other.id and other.id > id then id = other.id end end
+    id = id + 1
+    calls[#calls + 1] = "event " .. part
     self.data.items[#self.data.items + 1] = {id = id, part = part, kind = mode == 4 and 4 or 0, delay = delay, duration = 2.0, strobe = 1.0}
     return id
 end
-function Track:SetEventTypeWithItemID(id, kind) byId(self, id).kind = kind end
+local COLOUR = {[5] = true, [6] = true, [7] = true}
+function Track:SetEventTypeWithItemID(id, kind)
+    local item, top = byId(self, id), -1
+    for _, other in ipairs(self.data.items) do if other.id and other.id > top then top = other.id end end
+    item.kind, item.id = kind, top + 1       -- the game gives the event a new id
+    return item.id
+end
 function Track:SetEventDurationWithItemID(id, d) byId(self, id).duration = d end
+local function colourItem(self, id) local item = byId(self, id) if not COLOUR[item.kind] then error("This is not a Flexicolour Trigger Event") end return item end
+function Track:GetEventFlexiColoursWithItemID(id)
+    local out = {}
+    for tag, rgb in pairs(colourItem(self, id).colours or {}) do out[tag] = {{nUses = 1, vColour = {rgb}}} end
+    return out
+end
+function Track:SetEventColourWithItemID(id, tag, slot, v) local item = colourItem(self, id) assert(item.colours, "not set up") assert(slot == 0) item.colours[tag] = v[1] end
+function Track:GetEventFadeToColourWithItemID(id) return colourItem(self, id).fade end
+function Track:GetEventFadeDurationWithItemID(id) return colourItem(self, id).fadeSeconds end
+function Track:SetEventFadeToColour(id, v) colourItem(self, id).fade = v end
+function Track:SetEventFadeDurationWithItemID(id, s)
+    local item = colourItem(self, id)
+    item.fadeSeconds = item.kind == 7 and math.min(s, item.duration / 2) or s
+end
 function Track:SetEventStrobeWithItemID(id, s) local item = byId(self, id) if item.kind ~= 3 then error("This is not a valid Trigger Event") end item.strobe = s end
 function Track:SortItems() table.sort(self.data.items, function(a, b) return a.delay < b.delay end) end
 local Root = {}
@@ -78,6 +103,14 @@ function Q:SetTriggerControlledMoveObject(edit, v) log("controlled " .. edit.par
 function Q:SetSequencerTriggerSequenceMoveObject(edit, show) log("set show " .. edit.part); sequencers[edit.part].tracks = copy(show.tracks) end
 function Q:SetSequencerTriggerSettingsMoveObject(edit, s) log("set settings " .. edit.part); sequencers[edit.part].settings = copy(s) end
 function Q:CreateEditOperationForSequencerDatastoreChange(h, part, kind) log("datastore " .. part .. " " .. kind) end
+-- A colour event set up on a trigger-controlled target starts with all its slots (test copy).
+function Q:SetupFlexiColourEvent(track, id, part)
+    local item = byId(track, id)
+    assert(COLOUR[item.kind])
+    item.colours, item.fade, item.fadeSeconds = {}, false, 0
+    if parts[part].controlled then for tag in pairs(parts[part].slots or {}) do item.colours[tag] = 7 end end
+end
+local FLEXI = {GetAssignedSlotForSemanticTag = function(self, part, tag) return parts[part].slots and parts[part].slots[tag] and 0 or nil end}
 Q.SequencerDatastoreChange_TriggerSettings = 1
 local H = {}
 H.__index = H
@@ -90,12 +123,13 @@ local PL = {}
 function PL:PlacementPartExists(part) return parts[part] ~= nil end
 function PL:EntityIDToPlacementID(entity) for part, p in pairs(parts) do if p.entity == entity then return part end end end
 function PL:PlacementIDToEntityID(part) return parts[part] and parts[part].entity end
-api = {world = {GetWorldAPIs = function() return {sequence = Q, placement = PL,
+api = {world = {GetWorldAPIs = function() return {sequence = Q, placement = PL, scenery_flexicolour = FLEXI,
     editors = {CreateUndoOperationsHierarchy = function() return setmetatable({}, H) end}} end},
     entity = {CreateRequestCompletionToken = function() return {} end, HaveRequestsCompleted = function() return true end},
     undo = {PreviewChangeList = function() return "w", "preview" end, IsOperationComplete = function() return true end,
         CommitPreview = function() log("commit"); return "w" end}}
-package.preload["Components.UI.DataStore.DatastoreHelper"] = function() return {IntColourToRGBVector = function(n) return {n} end} end
+package.preload["Components.UI.DataStore.DatastoreHelper"] = function() return {IntColourToRGBVector = function(n) return {n} end,
+    RGBVectorToInt = function(v) return v[1] end} end
 function gidOf(entity) for part, p in pairs(parts) do if p.entity == entity then return p.gid end end end
 function entityOf(gid) for part, p in pairs(parts) do if p.gid == gid then return p.entity end end end
 """
@@ -105,6 +139,7 @@ parts[10] = {entity = 110, gid = "seq1"}
 parts[11] = {entity = 111, gid = "fx1", mode = 3, controlled = false}
 parts[12] = {entity = 112, gid = "fw1", mode = 4, controlled = true}
 parts[13] = {entity = 113, gid = nil, mode = 3}        -- a part without a shared id
+parts[14] = {entity = 114, gid = "light1", mode = 9, controlled = false, slots = {Primary = true, Secondary = true}}
 sequencers[10] = {settings = {nTriggerMode = 2, nLoopMode = 1, bRestrictActivationTimes = true,
     nStartRestrictedActivationTime = 0.75, nEndRestrictedActivationTime = 0.25,
     tShowTimes = {{nPropThroughDay = 0.5, nValidMonthFlags = 24}}},
@@ -115,11 +150,15 @@ sequencers[10] = {settings = {nTriggerMode = 2, nLoopMode = 1, bRestrictActivati
             {id = 2, group = true},
             {id = 3, part = 13, kind = 0, delay = 1.0, duration = 1.0}}},
         {delay = 1.5, colour = 200, disabled = false, items = {
-            {id = 0, part = 11, kind = 3, delay = 4.0, duration = 2.5, strobe = 6.0}}}}}
+            {id = 0, part = 11, kind = 3, delay = 4.0, duration = 2.5, strobe = 6.0}}},
+        {delay = 0, colour = 300, disabled = false, items = {
+            {id = 0, part = 14, kind = 7, delay = 1.0, duration = 6.0, fade = true, fadeSeconds = 2.5, colours = {Primary = 16711680, Secondary = 7}},
+            {id = 1, part = 14, kind = 6, delay = 8.0, fade = false, fadeSeconds = 0, colours = {Primary = 7, Secondary = 7}}}}}}
 """
 
 ITEMS = ['m:2:1:1:0.75:0.25', 'h:0.5:24', 't:0:100:0', 'e:fw1:4:2:2:-', 'e:fx1:0:0.5:3:-',
-         't:1.5:200:0', 'e:fx1:3:4:2.5:6']
+         't:1.5:200:0', 'e:fx1:3:4:2.5:6',
+         't:0:300:0', 'e:light1:6:8:-:-:0:0:Primary=7;Secondary=7', 'e:light1:7:1:6:-:1:2.5:Primary=16711680;Secondary=7']
 
 
 @unittest.skipIf(LuaRuntime is None, 'Optional lupa.lua53 runtime is not installed')
@@ -162,8 +201,11 @@ class ShowTests(unittest.TestCase):
     def test_items_from_the_network_are_checked(self):
         show, why = self.decode(ITEMS)
         self.assertIsNone(why)
-        self.assertEqual((show.mode, show.loop, show.restrict, len(show.tracks), len(show.times)), (2, 1, True, 2, 1))
+        self.assertEqual((show.mode, show.loop, show.restrict, len(show.tracks), len(show.times)), (2, 1, True, 3, 1))
         self.assertEqual(show.tracks[2].events[1].strobe, 6)
+        change = show.tracks[3].events[2]
+        self.assertEqual((change.kind, change.fade, change.fadeSeconds, change.colours[1].tag, change.colours[1].rgb),
+                         (7, True, 2.5, 'Primary', 16711680))
         bad = [
             (['t:0:100:0'], 'no-settings'),
             (['m:2:1:1:0.75:0.25', 'e:fx1:0:0.5:3:-'], 'bad-event'),             # event before any track
@@ -174,6 +216,10 @@ class ShowTests(unittest.TestCase):
             (['m:2:1:1:0.75:0.25', 't:99999:100:0'], 'bad-track'),
             (['m:2:1:1:0.75:0.25', 'x:1'], 'bad-item'),
             (['m:2:1:1:0.75:0.25', 't:0:100:0', 'e:fx1:0:' + '1' * 300 + ':3:-'], 'bad-item'),
+            (['m:2:1:1:0.75:0.25', 't:0:100:0', 'e:fx1:0:0.5:3:-:1:2:Primary=1'], 'bad-colour'),   # colours on a non-colour event
+            (['m:2:1:1:0.75:0.25', 't:0:100:0', 'e:l:5:0.5:3:-:1:2:Pri mary=1'], 'bad-colour'),
+            (['m:2:1:1:0.75:0.25', 't:0:100:0', 'e:l:5:0.5:3:-:1:2:Primary=99999999'], 'bad-colour'),
+            (['m:2:1:1:0.75:0.25', 't:0:100:0', 'e:l:5:0.5:3:-:2:2:-'], 'bad-colour'),
         ]
         for items, expected in bad:
             show, why = self.decode(items)
@@ -198,10 +244,11 @@ class ShowTests(unittest.TestCase):
         self.calls()
         ok, written, skipped = self.write(20, ITEMS)
         self.assertTrue(ok, written)
-        self.assertEqual((written, skipped), (3, 0))
-        self.assertEqual(self.items(20), (ITEMS, 0))
+        self.assertEqual((written, skipped), (5, 0))
+        self.assertEqual(self.items(20), (ITEMS, 0), 'colours, fade and the fade after the duration come along')
         calls = self.calls()
         self.assertIn('controlled 11', calls, 'a target that was not trigger-controlled')
+        self.assertLess(calls.index('controlled 14'), calls.index('event 14'), 'targets first, as the editor does')
         self.assertNotIn('controlled 12', calls, 'already trigger-controlled: left alone')
         self.assertLess(calls.index('controlled 11'), calls.index('set show 20'))
         self.assertIn('datastore 20 1', calls)

@@ -47,7 +47,7 @@ Wo was liegt. Zeilenzahlen grob (Stand 1.13.0), um die Größe einzuschätzen.
 | `menu.lua` | 190 | F8-Entwicklerdialog (Spiel-Dialog) | `Menu.Init`, `Menu.Toggle`, `Menu.FranchiseInfo`, `Menu.Shutdown` |
 | `frontend.lua` | 50 | Sitzung im Hauptmenü ohne Park | `Frontend.Tick`, `Frontend.Session`, `Frontend.Shutdown` |
 | `state.lua` | 400 | Zustandsbild des Hosts (S4, FEAT-088): lesen, als `st`/`rs`/`fs`/`ps` senden, prüfen, angleichen; Uhr einholen, Gästegrenze, Geländesummen | `State.Read`, `State.Lines`, `State.ParseHead`, `State.ParseRides`, `State.RideSteps`, `State.FacilitySteps`, `State.Speed`, `State.Apply`, `State.SetGuestCap`, `State.QuietBreakdowns` |
-| `show.lua` | 400 | Shows der Sequenzer (Feuerwerk, FEAT-254): als Text lesen und prüfen, wie der Editor schreiben, abspielen, Abspielknopf melden | `Show.Sequencers`, `Show.Items`, `Show.Hash`, `Show.Decode`, `Show.Write`, `Show.Running`, `Show.Play`, `Show.Stop`, `Show.Wrap` |
+| `show.lua` | 470 | Shows der Sequenzer (Feuerwerk, FEAT-254): als Text lesen und prüfen, wie der Editor schreiben, abspielen, Abspielknopf melden | `Show.Sequencers`, `Show.Items`, `Show.Hash`, `Show.Decode`, `Show.Write`, `Show.Running`, `Show.Play`, `Show.Stop`, `Show.Wrap` |
 | `crew.lua` | 280 | Personal und Maskottchen für alle (FEAT-083) | `Crew.Receive`, `Crew.Tick`, `Crew.LocalLine`, `Crew.HookPlacement`, `Crew.HookFire` |
 | `parks.lua` | 90 | Parkliste (Kennungen, keine Token), Park laden/neu | `Parks.List`, `Parks.Load`, `Parks.New` |
 | `diagnostic.lua` | 80 | DLL laden, Log, Netz-Befehle | `Diagnostic.Init`, `Diagnostic.Write`, `Diagnostic.NetCommand`, `Diagnostic.NetPoll`, `Diagnostic.HasNet` |

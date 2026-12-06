@@ -442,9 +442,18 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   sie in einen zweiten Sequenzer (gleicher Fingerabdruck, Ziele trigger-gesteuert), der Abgleich
   spielt ab der Stelle des Hosts und stoppt im zweiten Bild; keine Fehler im Log. Der Sequenzer gibt bei jedem Aufruf
   ein neues Show-Objekt; mit der Objekt-Nummer statt der Teil-Nummer stürzte die Testkopie ab –
-  `show.lua` nimmt nur das Show-Objekt. Nicht übertragen: Gruppen in einer Spur und die Farben
-  von Farbwechsel-Effekten (der Effekt kommt, mit den Farben des Ziels); fehlt ein Ziel beim
-  Mitspieler, fehlt dessen Effekt (Hinweis „Eine Show kam nicht ganz an“). Mit zwei PCs ungeprüft.
+  `show.lua` nimmt nur das Show-Objekt. Farbwechsel-Effekte (Typ 5–7) kommen mit der Farbe
+  jedes Farbslots und der Überblendung: Testkopie mit Bodenleuchte (`AQ_Lighting_FloorLight_01`),
+  Farbwechsel rot mit 2,5 s Überblendung, Wechsel-und-zurück 6 s, Stroboskop 4 an einer zweiten
+  Leuchte – auf dem zweiten Sequenzer gleicher Fingerabdruck. Dabei gelernt: Den Typ setzen gibt
+  dem Effekt eine neue Nummer (0 → 1), alles danach braucht die neue; die Überblendung von
+  Wechsel-und-zurück schneidet das Spiel auf die halbe Dauer, die der Effekt gerade hat (also
+  Dauer vorher setzen); ein Farbwechsel auf einem trigger-gesteuerten Ziel beginnt mit allen
+  Slots, sonst mit keinem (also Ziele vorher markieren, wie der Editor). Gruppen in einer Spur
+  kann der Editor des Spiels in dieser Version nicht anlegen (`AddGroup`/`_AddItem_Group` tun
+  nichts, in den Skripten des Spiels gesehen); gibt es doch eine, zählt sie als ausgelassen. Fehlt
+  ein Ziel beim Mitspieler, fehlt dessen Effekt (Hinweis „Eine Show kam nicht ganz an“). Mit zwei
+  PCs ungeprüft.
 
 ### FEAT-089 – Abgleich von Fahrgeschäften und Personal
 - **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088, FEAT-083

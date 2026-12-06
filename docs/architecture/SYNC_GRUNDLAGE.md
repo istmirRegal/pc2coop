@@ -180,7 +180,9 @@ der Editor (entpackte Skripte des Spiels: `DisplaySequencerInfoPopUpGameface`,
 bzw. `SetSequencerTriggerSettingsMoveObject` festschreiben. `show.lua` und das Zustandsbild (`ss`)
 setzen das um: laufende Shows starten beim Mitspieler ab der Stelle des Hosts, geänderte Shows
 gehen als Text hin und her (`showfix`, `show`, `showset`), der Abspielknopf geht an den Host
-(`showplay`). Nicht übertragen: Gruppen in Spuren, Farben von Farbwechsel-Effekten.
+(`showplay`). Farbwechsel-Effekte kommen mit Farbslots und Überblendung
+(`SetupFlexiColourEvent`, `SetEventColourWithItemID`, `SetEventFadeToColour`). Gruppen in Spuren
+kann der Editor dieser Spielversion nicht anlegen (seine Gruppen-Funktionen sind leer).
 
 Forschungsstand davor (Vormittag):
 

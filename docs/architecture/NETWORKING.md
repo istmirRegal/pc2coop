@@ -92,7 +92,7 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `rs` | i, n, `key:<o/c/t><kaputt 0/1>:<Zustand 0–100>`,… | Fahrgeschäfte des Zustandsbilds, Teile ≤ 3600 Zeichen (S4) | FEAT-088 |
 | `crew` | runde, i, n, `ref=rohname`,… | Personal des Hosts alle 30 s (S2 Personal), seit 2.4.0 | FEAT-089 |
 | `ss` | i, n, `gid:<läuft 0/1>:<Zeit s>:<Fingerabdruck a-b oder ->`,… | Sequenzer des Zustandsbilds: läuft die Show, an welcher Stelle, welche Show | FEAT-254 |
-| `show` | gid, Fingerabdruck, i, n, Einträge (`m:` Aktivierung, `h:` Uhrzeit, `t:` Spur, `e:` Effekt; siehe `show.lua`) | Antwort auf `showfix`: Show und Aktivierung eines Sequenzers, in Teilen ≤ 3600 Zeichen, höchstens 16 | FEAT-254 |
+| `show` | gid, Fingerabdruck, i, n, Einträge (`m:` Aktivierung, `h:` Uhrzeit, `t:` Spur, `e:` Effekt, bei Farbwechsel mit Überblendung und `Slot=RGB`; siehe `show.lua`) | Antwort auf `showfix`: Show und Aktivierung eines Sequenzers, in Teilen ≤ 3600 Zeichen, höchstens 16 | FEAT-254 |
 | `chat` | name, farbe, text | Chat | FEAT-035 |
 
 ## Zeilen in `ops` (Host → Spiel, über `Sync.Receive`)
