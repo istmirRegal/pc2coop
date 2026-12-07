@@ -826,7 +826,8 @@ end
 Session._rates = {}
 Session.RATE_LIMITS = {chat = {8, 300}, board = {20, 300}, ["ride-invite"] = {2, 600}, rate = {10, 600},
     time = {10, 300}, who = {30, 60}, ["take-ask"] = {6, 300}, staff = {40, 600}, fix = {30, 600}, diag = {20, 600}, cells = {3, 900},
-    crewfix = {10, 600}, ridefix = {4, 600}, showfix = {6, 600}, showset = {40, 600}, showplay = {10, 600}}
+    crewfix = {10, 600}, ridefix = {4, 600}, showfix = {6, 600}, showset = {40, 600}, showplay = {10, 600},
+    sbset = {10, 600}}
 function Session._Allow(sid, kind)
     local rule = Session.RATE_LIMITS[kind]
     if not rule or sid == me then return true end
@@ -1270,6 +1271,11 @@ local function onMessage(from, payload)
             if stage == "park" and not players[from].lobby and Session._Allow(from, "showplay") then
                 Session._ShowPlay(from, split(payload, "|"))
             end
+        elseif kind == "sbset" and players[from] then
+            -- sbset|key=b1,...: the player changed sandbox settings in the pause menu (FEAT-258).
+            if stage == "park" and not players[from].lobby and Session._Allow(from, "sbset") then
+                Session._OnSandboxSet(from, split(payload, "|")[2])
+            end
         elseif kind == "fix" and players[from] then
             -- fix|<gid>,<gid>,...: the player could not apply these; it gets the host's state (S1).
             if stage == "park" and not players[from].lobby and Session._Allow(from, "fix") then
@@ -1317,6 +1323,8 @@ local function onMessage(from, payload)
             Session._OnFacilities(split(payload, "|"))
         elseif kind == "ps" then
             Session._OnFacilities(split(payload, "|"), "pool")
+        elseif kind == "sb" then
+            Session._OnSandbox(split(payload, "|")[2])
         elseif kind == "ts" then
             Session._OnTerrain(split(payload, "|"))
         elseif kind == "ss" then
@@ -3368,6 +3376,50 @@ function Session._OnRides(f)
     if i == 1 then Session._rideBox = {} end
     for key, r in global.pairs(host) do Session._rideBox[key] = r end
     if i == n then Session._RideCompare(Session._rideBox, here) end
+end
+
+-- Player: the host's sandbox settings (sb|key=b1,key=n0.5,..., FEAT-258). A key that changed here
+-- since the last picture while the host's stayed the same is this player's change: it goes to
+-- the host (sbset) and is not turned back. Everything else that differs follows the host.
+function Session._OnSandbox(text)
+    if role ~= "client" or memory.phase ~= "live" then return end
+    local host = Session._State.ParseSandbox(text)
+    if not global.next(host) then return end
+    local here = Session._State.Sandbox()
+    if not here then return end
+    local last, mine, follow = Session._sandboxHost, {}, {}
+    for _, c in global.ipairs(Session._State.SandboxChanges(host, here)) do
+        local key = c[1]
+        if last and last[key] == host[key] and Session._sandboxSet and Session._sandboxSet[key] ~= here[key] then
+            mine[#mine+1] = key .. "=" .. (global.type(here[key]) == "boolean" and ("b" .. (here[key] and "1" or "0"))
+                or ("n" .. global.string.format("%.6g", here[key])))
+        else
+            follow[#follow+1] = c
+        end
+    end
+    Session._sandboxHost = host
+    if #mine > 0 and hostId then
+        send(hostId, "sbset|" .. global.table.concat(mine, ","))
+        emit("session:sandbox-sent|" .. #mine)
+    end
+    if #follow > 0 then
+        local ok, failure = Session._State.SetSandbox(follow, true)
+        Session._health.state = (Session._health.state or 0) + 1
+        emit("session:state-fix|sandbox|" .. #follow .. "|" .. (ok and "ok" or global.tostring(failure)))
+    end
+    -- What this game has now, after following the host: a later difference to it is the player's.
+    local now = Session._State.Sandbox() or here
+    Session._sandboxSet = {}
+    for key, value in global.pairs(now) do Session._sandboxSet[key] = value end
+end
+
+-- Host: a player's change in the sandbox settings; the next picture brings it to everyone.
+function Session._OnSandboxSet(from, text)
+    local wanted = Session._State.ParseSandbox(text)
+    local changes = Session._State.SandboxChanges(wanted, Session._State.Sandbox())
+    if #changes == 0 then return end
+    local ok, failure = Session._State.SetSandbox(changes)
+    emit("session:sandbox-set|" .. global.tostring(from) .. "|" .. #changes .. "|" .. (ok and "ok" or global.tostring(failure)))
 end
 
 -- Player: a piece of the host's facility list (fs|i|n|gid:open,...) or pool list (ps, kind "pool").

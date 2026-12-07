@@ -36,6 +36,13 @@ Mit zwei echten PCs ist diese Version noch nicht getestet.
 - **Mehr aus den Fenstern:** Im Laden alle Preise auf einmal, Priority Pass, Souvenir-Auslagen und
   Radio; Arcade-Automaten, Aussichtspunkte, animierte Deko, Warteschlangen-Tafeln, die Wasserfarbe
   eines Pools und „Alles reparieren“ gelten jetzt für alle.
+- **Besondere Deko und Lautsprecher:** Heizungen, Wasserpumpen, Sicherheitskameras, Bildschirme
+  (an/aus, stumm), Lichtmuster von Scheinwerfern, die Schleife animierter Deko, Wartezeit-Tafeln
+  (an/aus, Schrift, Station), das Blickziel eines Aussichtspunkts und Lautsprecher (Musik,
+  Lautstärke, Tonhöhe) sind bei allen gleich.
+- **Sandkasten-Einstellungen:** Was im Pausenmenü eingestellt ist (Strom, Müll, Wetterfolgen,
+  Bedürfnisse, Personal, Geld, Forschung …), gilt für alle. Ändert ein Mitspieler etwas, geht es
+  über den Host an alle.
 - **Pools:** Öffnen und Schließen kommt jetzt bei allen an.
 - **Mehr Einstellungen für alle:** Lichter an/aus und ihr Nachtmodus, Maskottchen-Bühnen an
   Bahnen und der Name eines Fahrgeschäfts.

@@ -521,6 +521,53 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   `replay:refused`. Im Spiel offen: Uniformfarben, Souvenir-Auslagen, Warteschlangen-Tafeln,
   Poolfarbe, Gebäudegruppen; zwei PCs.
 
+### FEAT-257 – Einstellungen besonderer Deko und Lautsprecher für alle
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-060, FEAT-256
+- **Funktion:** Was in den Fenstern besonderer Deko eingestellt wird, gilt für alle: Heizung an/aus,
+  Geschwindigkeit einer Wasserpumpe, Sicherheitskamera an/aus, Bildschirm-Billboard an/aus und
+  stumm, Schleife einer animierten Deko, Lichtmuster eines Scheinwerfers, Wartezeit-Tafel an/aus,
+  Schrift und verbundene Station, Blickziel eines Aussichtspunkts. Lautsprecher: Art, Musik,
+  Lautstärke, Wiederholung, Tonhöhe.
+- **Technik:** Die Deko-Einstellungen gehen über ein Bearbeitungs-Objekt des Spiels
+  (`EditExistingPart`, `Set…(editObject)`, Commit). Sie stehen darum im Aussehen des Teils
+  (`appearance.lua`, Felder `+key=wert`) und reisen mit der `up`/`U`-Zeile; der Empfänger setzt sie
+  im selben Edit wie Farben und Schildtext (`applyAppearance`). Welche Werte ein Teil hat, bestimmt
+  `kindOf` mit den Prüfungen, mit denen das Spiel das Fenster wählt (`InfoPopUpComponent:`
+  `GetInfoPopUpType`, für Deko `IsVistaPointInteraction`, `IsCustomTexturePropData`,
+  `IsTriggerTargetPropData`, `IsCustomisableLight`, `IsQueueTimeSign`, `IsPlayerControlledCamera`,
+  `IsPathExtraPart` + `pools:IsWaterPump`); die Art gilt je Objektname. Station und Blickziel gehen als
+  gid (`Sync.EntityToGid`/`GidToEntity`). Was dieses Spiel nicht anbietet, bleibt
+  (`sync:setting-refused|<gid>|<n>`). Lautsprecher sind direkte Aufrufe mit der Teilnummer
+  (`replay.lua`, `gameaudio.SetSpeaker…`, Typ-Prüfung `speaker`/`speakerEvent`).
+- **Besonderheiten:** Testkopie (2026-12-07, ein PC, nachgestellter Mitspieler): Heizstrahler, Pumpe
+  (`WTR_WaterPump` ist ein Weg-Extra vom Typ `ModularScenery`), Kamera, Bildschirm
+  (`Facility_BB_Screen_4m`; die Schilder `PC_Signage_Billboard_*` sind keine Bild-Billboards), Tafel,
+  Aussichtspunkt, Fisch (`AQ_FishBeastie`, Schleife), Scheinwerfer (`SIS_Spotlight_Lamp`, DLC):
+  wie im Fenster geändert, als `up` gesendet, als `U` eines Mitspielers gesetzt und zurückgelesen.
+  Die Lichtmuster heißen im Spiel klein geschrieben, „kein Muster“ ist `""` (gesendet `-`).
+  Lautstärke eines Lautsprechers aufgezeichnet und eingespielt. Ein Fels mit einer
+  Heizungs-Einstellung bleibt unberührt. Nicht dabei: Bild eines Billboards (eigene Bilder sind
+  Dateien eines PCs; ob ein fehlendes Bild das Spiel stört, ist ungeprüft), Lautsprecher an
+  Billboards, Zeitmaschine, Musik/Lautsprecher/Kameras von Shows, Verbindung von Tafel und Station
+  im Spiel (nur Unit-Test). Ein Lautsprecher an einem Sequenzer bekommt die Nachricht an den
+  Sequenzer nur beim Ändernden.
+
+### FEAT-258 – Sandkasten-Einstellungen für alle
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088
+- **Funktion:** Die Sandkasten-Einstellungen des Pausenmenüs (Strom, Müll, Wetterfolgen, Bedürfnisse,
+  Personal, Geld, Forschung …) sind bei allen die des Hosts. Ändert ein Mitspieler etwas, geht es an
+  den Host und von dort an alle.
+- **Technik:** `state.lua`: `State.Sandbox` (`ISandboxSettingsManager:GetCurrentSandboxSettings`),
+  `SandboxLine` (Zeile `sb` im Zustandsbild), `ParseSandbox`, `SandboxChanges`, `SetSandbox`
+  (`SetSandboxSettings`; beim Mitspieler danach `QuietBreakdowns`). `session.lua`: `_OnSandbox`
+  folgt dem Host; ein Wert, der sich hier seit dem letzten Bild geändert hat, während der des Hosts
+  gleich blieb, ist eine Änderung des Spielers und geht als `sbset` an den Host (`_OnSandboxSet`).
+- **Besonderheiten:** Nicht weitergegeben: die Gästegrenze (folgt den Gästen des Hosts, FEAT-088) und
+  die einmaligen `…Confirm`-Schalter (Geld setzen, Forschung und Kredite zurücksetzen). Testkopie
+  (2026-12-07): Zeile mit 1071 Zeichen, Müll aus und wieder an über `SetSandbox`. Wetter selbst wird
+  nicht abgeglichen: Die Wetter-Schnittstelle des Spiels hat keine Funktion, die das aktuelle
+  Wetter liest (nur `RegenerateWeather`, Standardwerte, Szenario-Ereignisse).
+
 ### FEAT-089 – Abgleich von Fahrgeschäften und Personal
 - **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088, FEAT-083
 - **Funktion:** Fehlt einem Mitspieler ein Fahrgeschäft des Hosts acht Zustandsbilder lang

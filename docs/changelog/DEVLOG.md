@@ -3,6 +3,23 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-07 – 2.4.0: Besondere Deko, Lautsprecher, Sandkasten-Einstellungen (FEAT-257, FEAT-258)
+
+- Fenster besonderer Deko (dekompiliert): Heizung, Pumpe, Kamera, Billboard, Lichtmuster, Schleife,
+  Tafel und Blickziel ändern das Teil über ein Bearbeitungs-Objekt (`EditExistingPart`,
+  `Set…(editObject)`, Commit). Darum Teil-Daten im Aussehen (`+key=wert`) statt Replay; die Art eines
+  Teils mit den Prüfungen, mit denen `InfoPopUpComponent` das Fenster wählt, je Objektname gemerkt.
+- Funde in der Testkopie: `WTR_WaterPump` ist ein Weg-Extra vom Typ `ModularScenery`
+  (`pools:IsWaterPump`), nicht der Typ `WaterPump`; `PC_Signage_Billboard_*` sind keine
+  Bild-Billboards (`Facility_BB_Screen_*` schon); Lichtmuster heißen klein geschrieben, „kein
+  Muster“ ist `""`; die Lautstärke eines Lautsprechers geht als 0.300000012 über die Leitung.
+- Sandkasten-Einstellungen über `ISandboxSettingsManager` (wie schon die Gästegrenze): eine Zeile im
+  Zustandsbild, die Änderung eines Mitspielers erkennt `_OnSandbox` am Vergleich mit dem letzten Bild.
+- Wetter: Die Wetter-Schnittstelle hat nur `RegenerateWeather`, `ActivateDefaultEvent`,
+  `SetDefaultEvent`, Standardwerte, `GetExposedTemperature` und Schalter für Sandkasten-Folgen; das
+  aktuelle Wetter lässt sich nicht lesen und also nicht abgleichen.
+- Zwei Läufe der Testkopie (je etwa zwei Minuten), kein Absturz.
+
 ## 2026-12-07 – 2.4.0: Namen, Dienstpläne, Laden-Extras und kleine Fenster für alle (FEAT-256)
 
 - Replay: 51 weitere Aufrufe (Namen, Personal und Dienstplan, Laden, Arcade, Aussichtspunkte,

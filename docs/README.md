@@ -18,7 +18,7 @@ Regeln für die Pflege: `docs/development/AI_WORKFLOW.md`. Prüfung: `tools/chec
 |---|---|
 | [features/installation-and-updates.md](features/installation-and-updates.md) | FEAT-001–010 |
 | [features/session-and-lobby.md](features/session-and-lobby.md) | FEAT-020–049 |
-| [features/build-sync.md](features/build-sync.md) | FEAT-060–089, FEAT-250–256 |
+| [features/build-sync.md](features/build-sync.md) | FEAT-060–089, FEAT-250–258 |
 | [features/presence.md](features/presence.md) | FEAT-090–099 |
 | [features/ui-integration.md](features/ui-integration.md) | FEAT-110–118 |
 | [features/team.md](features/team.md) | FEAT-130–147 |

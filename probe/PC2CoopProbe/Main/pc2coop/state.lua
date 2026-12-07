@@ -168,7 +168,7 @@ end
 function State.Read()
     local paused, speed = World.Time()
     local s = {paused = paused, speed = speed, rides = State.Rides(), facilities = State.Facilities(), clock = State.Clock(),
-        pools = State.Pools()}
+        pools = State.Pools(), sandbox = State.Sandbox()}
     global.pcall(function() s.open = apis().park:IsParkOpenForGuests() == true end)
     global.pcall(function() s.hour, s.day = apis().park:GetTimeOfDayActual(), apis().park:GetParkDay() end)
     global.pcall(function() s.guests = apis().guests:GetNumGuests() end)
@@ -207,6 +207,8 @@ function State.Lines(s, chunks)
         local parts = chunks(pools)
         for i, text in global.ipairs(parts) do lines[#lines+1] = "ps|" .. i .. "|" .. #parts .. "|" .. text end
     end
+    local sandbox = State.SandboxLine(s.sandbox)
+    if sandbox then lines[#lines+1] = sandbox end
     return lines
 end
 
@@ -290,6 +292,94 @@ function State.SetGuestCap(cap)
         sandbox:SetSandboxSettings(settings)
     end)
     State.QuietBreakdowns()   -- the sandbox settings may have reset them
+    return ok, failure
+end
+
+-- 2.4.0 (FEAT-258): the host's sandbox settings (pause menu "Sandkasten-Einstellungen":
+-- power, litter, weather effects, staff, money, research ...) for every player, as the
+-- picture line sb|key=b1,key=n0.5,... Not passed on: the guest cap (follows the host's
+-- guests here) and the one-shot "...Confirm" switches (reset money, research, loans), which
+-- the game clears right after use. Only true/false and numbers; this game's own keys only.
+State.MAX_SANDBOX = 120
+local function sandboxKeyOK(key)
+    return global.type(key) == "string" and #key <= 48 and global.string.match(key, "^%a[%w_]*$") ~= nil
+        and key ~= "nGuestCap" and global.string.sub(key, -7) ~= "Confirm"
+end
+
+local function sandboxManager()
+    local environment = global.api.world.GetScript(global.api.world.GetActive()).tEnvironment
+    return environment:RequireInterface("Interfaces.ISandboxSettingsManager")
+end
+
+function State.Sandbox()
+    local ok, settings = global.pcall(function() return sandboxManager():GetCurrentSandboxSettings() end)
+    if not ok or global.type(settings) ~= "table" then return nil end
+    return settings
+end
+
+function State.SandboxLine(settings)
+    if global.type(settings) ~= "table" then return nil end
+    local items = {}
+    for key, value in global.pairs(settings) do
+        if sandboxKeyOK(key) then
+            if global.type(value) == "boolean" then items[#items+1] = key .. "=b" .. (value and "1" or "0")
+            elseif global.type(value) == "number" and value == value and global.math.abs(value) < 1e9 then
+                items[#items+1] = key .. "=n" .. global.string.format("%.6g", value)
+            end
+        end
+    end
+    if #items == 0 then return nil end
+    global.table.sort(items)
+    while #items > State.MAX_SANDBOX do items[#items] = nil end
+    local line = "sb|" .. global.table.concat(items, ",")
+    while #line > 3400 do   -- one network line
+        items[#items] = nil
+        line = "sb|" .. global.table.concat(items, ",")
+    end
+    return line
+end
+
+-- Player: key -> true/false/number, checked.
+function State.ParseSandbox(text)
+    local out, n = {}, 0
+    for item in global.string.gmatch(global.tostring(text or ""), "[^,]+") do
+        local key, kind, value = global.string.match(item, "^([%w_]+)=([bn])(.+)$")
+        if key and sandboxKeyOK(key) and out[key] == nil and n < State.MAX_SANDBOX then
+            if kind == "b" and (value == "0" or value == "1") then out[key], n = value == "1", n + 1
+            elseif kind == "n" then
+                local v = global.tonumber(value)
+                if v and v == v and global.math.abs(v) < 1e9 then out[key], n = v, n + 1 end
+            end
+        end
+    end
+    return out
+end
+
+-- The host's values for keys this game has, of the same kind, that differ here.
+function State.SandboxChanges(host, here)
+    local changes, keys = {}, {}
+    if global.type(here) ~= "table" then return changes end
+    for key in global.pairs(host) do keys[#keys+1] = key end
+    global.table.sort(keys)
+    for _, key in global.ipairs(keys) do
+        local mine, theirs = here[key], host[key]
+        if mine ~= nil and global.type(mine) == global.type(theirs) and mine ~= theirs
+            and not (global.type(mine) == "number" and global.math.abs(mine - theirs) < 1e-6) then
+            changes[#changes+1] = {key, theirs}
+        end
+    end
+    return changes
+end
+
+-- quiet: a player's game (the host decides breakdowns; applying the settings may wake them).
+function State.SetSandbox(changes, quiet)
+    local ok, failure = global.pcall(function()
+        local sandbox = sandboxManager()
+        local settings = sandbox:GetCurrentSandboxSettings()
+        for _, c in global.ipairs(changes) do settings[c[1]] = c[2] end
+        sandbox:SetSandboxSettings(settings)
+    end)
+    if quiet then State.QuietBreakdowns() end
     return ok, failure
 end
 

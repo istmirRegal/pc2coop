@@ -194,6 +194,34 @@ class StateTests(unittest.TestCase):
         cap = self.lua.eval('state.GuestCap')
         self.assertEqual((cap(0), cap(40), cap(1000), cap(1234)), (50, 50, 1100, 1360))
 
+    SANDBOX = '''
+        sandbox = {bEnabledLitter = true, nHungerMultiplier = 1.5, nGuestCap = 900, bResetResearchTreeConfirm = false,
+            tPreset = {}, ["bad key"] = true}
+        local manager = {GetCurrentSandboxSettings = function() return sandbox end,
+            SetSandboxSettings = function(_, t) sandbox = t; calls[#calls+1] = "sandbox" end}
+        api.world.GetActive = function() return 1 end
+        api.world.GetScript = function() return {tEnvironment = {RequireInterface = function(_, name)
+            assert(name == "Interfaces.ISandboxSettingsManager"); return manager end}} end
+    '''
+
+    def test_the_hosts_sandbox_settings_are_in_the_picture_and_checked(self):
+        # FEAT-258: not the guest cap (follows the host's guests), not the one-shot "Confirm"
+        # switches (reset money, research, loans), only true/false and numbers.
+        self.lua.execute(self.SANDBOX)
+        self.assertEqual([line for line in self.lines() if line.startswith('sb|')], ['sb|bEnabledLitter=b1,nHungerMultiplier=n1.5'])
+        self.lua.execute('host = state.ParseSandbox("bEnabledLitter=b0,nHungerMultiplier=n2,nGuestCap=n5,'
+                         'bResetResearchTreeConfirm=b1,bNew=b1,bBad=x1,nNan=nnan,nBig=n1e12,bEnabledLitter=b1")')
+        self.assertEqual(dict(self.lua.eval('host').items()), {'bEnabledLitter': False, 'nHungerMultiplier': 2, 'bNew': True})
+        changes = self.lua.eval('state.SandboxChanges(host, state.Sandbox())')
+        self.assertEqual([(c[1], c[2]) for c in changes.values()], [('bEnabledLitter', False), ('nHungerMultiplier', 2)])
+        self.lua.execute('state.SetSandbox(state.SandboxChanges(host, state.Sandbox()), true)')
+        self.assertEqual(self.calls(), ['sandbox', 'rate 0', 'chance 0'])
+        self.assertEqual((self.lua.eval('sandbox.bEnabledLitter'), self.lua.eval('sandbox.nGuestCap')), (False, 900))
+        self.assertEqual(len(self.lua.eval('state.SandboxChanges(host, state.Sandbox())')), 0)
+        # The host itself keeps its breakdowns.
+        self.lua.execute('state.SetSandbox({{"bEnabledLitter", true}}, false)')
+        self.assertEqual(self.calls(), ['sandbox'])
+
     def test_a_failing_game_call_is_reported_not_raised(self):
         self.ride(10, 50, 'o')
         self.lua.execute('function S_break() error("no") end; api.world.GetWorldAPIs().ridestation.RequestBreakdown = S_break')

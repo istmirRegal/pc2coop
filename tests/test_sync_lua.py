@@ -251,10 +251,17 @@ function ridesAPI:IsQueueTimeSign(part) return part == signPart end
 function ridesAPI:SetQueueTimeSignShowTime(entity, part, on) mgmt[#mgmt+1] = "sign " .. tostring(entity) .. " " .. tostring(part) .. " " .. tostring(on) end
 local guestsAPI = {}
 function guestsAPI:SetVistaPointGuestReaction(part, n) mgmt[#mgmt+1] = "vista " .. tostring(part) .. " " .. n end
+-- FEAT-257: speakers by part; speakerEntity is the one speaker in this game.
+local gameaudio = {}
+function gameaudio:SetSpeakerVolume(part, v) mgmt[#mgmt+1] = "volume " .. tostring(part) .. " " .. v end
+function gameaudio:SetSpeakerEvent(part, kind, event, user) mgmt[#mgmt+1] = "music " .. tostring(part) .. " " .. event .. " " .. tostring(user) end
+local sequenceAPI = {}
+function sequenceAPI:GetSpeakerData(entity) if entity ~= nil and entity == speakerEntity then return {} end return nil end
 local apis = {editors = {CreateUndoOperationsHierarchy = function() return newHierarchy() end}, gameterrain = gameterrain,
     volumes = volumes, flatrides = flatrides,
     park = park, facilities = facilities, attractions = attractions, ridestation = ridestation, staff = staffAPI, rides = ridesAPI,
-    placement = placement, scenery = scenery, CameraModeManager = camera, guests = guestsAPI}
+    placement = placement, scenery = scenery, CameraModeManager = camera, guests = guestsAPI,
+    gameaudio = gameaudio, sequence = sequenceAPI}
 -- The editor: the game hands out the current tool as a Lua object.
 editor = {mode = nil, ui = "Select", edit = "Select", left = 0}
 package.preload["Editors.Shared.BaseEditMode"] = function() return {GetModeHelperEntity = function() return 1 end} end
@@ -648,6 +655,155 @@ class SyncTests(unittest.TestCase):
             self.lua.eval('function(s, b) sync.Receive("K|" .. s .. "|" .. b) end')(seq, line)
         self.tick(20)
         self.assertEqual(list(self.lua.eval('mgmt').values()), [f'sign {entity} {part} true', f'vista {part} 2'])
+
+    def test_speaker_settings_go_to_everyone_but_not_a_players_own_music(self):
+        # FEAT-257 (SpeakerInfoPopUpGameface): by part, only for a speaker at the receiver; a
+        # player's own music file (bIsUserAudio) exists only on that PC.
+        self.local_build()
+        part = self.records('sync:up|')[0].split('|')[1]
+        entity = self.lua.eval(f'api.world.GetWorldAPIs().placement:PlacementIDToEntityID({part})')
+        self.lua.execute(f'sync.Receive("M|1|g9|{part}|1")')
+        self.tick(5)
+        w = 'api.world.GetWorldAPIs()'
+        before = len(self.records('sync:cmd|'))
+        self.lua.execute(f'{w}.gameaudio:SetSpeakerVolume({part}, 0.5)')
+        self.lua.execute(f'{w}.gameaudio:SetSpeakerEvent({part}, 1, "Music_Pirates", false)')
+        self.lua.execute(f'{w}.gameaudio:SetSpeakerEvent({part}, 1, "My Song", true)')
+        calls = [r[len('sync:cmd|'):] for r in self.records('sync:cmd|')[before:]]
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[0], '!gameaudio.SetSpeakerVolume(pg9,n0.5)')
+        self.lua.execute(f'mgmt = {{}}; speakerEntity = {entity}')
+        for seq, line in enumerate(calls, start=2):
+            self.lua.eval('function(s, b) sync.Receive("K|" .. s .. "|" .. b) end')(seq, line)
+        self.tick(20)
+        self.assertEqual(list(self.lua.eval('mgmt').values()), [f'volume {part} 0.5', f'music {part} Music_Pirates false'])
+        self.assertEqual(self.records('replay:refused|'), ['replay:refused|gameaudio.SetSpeakerEvent'])
+        # Not a speaker here: nothing is called.
+        self.lua.execute('mgmt = {}; speakerEntity = nil')
+        self.lua.eval('function(b) sync.Receive("K|9|" .. b) end')(calls[0])
+        self.tick(10)
+        self.assertEqual(len(self.lua.eval('mgmt')), 0)
+
+    # FEAT-257: settings of special scenery travel with the object (appearance, "+key=value").
+    SPECIAL = '''
+        local w = api.world.GetWorldAPIs()
+        settings = {}
+        local function of(p) settings[p] = settings[p] or {}; return settings[p] end
+        local function res(p) return game.parts[p] and game.parts[p].resource end
+        local function resE(e) return res(w.placement:EntityIDToPlacementID(e)) end
+        local types = {Heater_A = "Heater", Pump_A = "WaterPump"}
+        w.InfoPopUpComponent = {
+            HasInfoPopUpComponent = function(_, e) return w.placement:EntityIDToPlacementID(e) ~= nil end,
+            GetInfoPopUpType = function(_, e) return types[resE(e)] or "ModularScenery" end}
+        local s = w.scenery
+        s.IsCustomTexturePropData = function() return false end
+        s.IsCustomisableLight = function(_, e) return resE(e) == "Spot_A" end
+        s.IsVistaPointInteraction = function(_, e) return resE(e) == "Vista_A" end
+        s.GetHeaterIsOn = function(_, p) assert(res(p) == "Heater_A"); return of(p).heat == true end
+        s.SetHeaterIsOn = function(_, edit, on) of(edit.part).heat = on end
+        s.GetWaterPumpSpeed = function(_, p) assert(res(p) == "Pump_A" or res(p) == "WTR_Pump"); return of(p).pump or 1 end
+        -- A pool's water pump: a path extra of type ModularScenery (test copy, WTR_WaterPump).
+        s.IsPathExtraPart = function(_, p) return res(p) == "WTR_Pump" end
+        w.pools = {IsWaterPump = function(_, e) return resE(e) == "WTR_Pump" end}
+        s.SetWaterPumpSpeed = function(_, edit, n) of(edit.part).pump = n end
+        s.GetSecurityCameraIsOn = function(_, p) assert(res(p) == "Cam_A"); return of(p).cam ~= false end
+        s.SetSecurityCameraIsOn = function(_, edit, on) of(edit.part).cam = on end
+        s.GetLightCookieName = function(_, p) assert(res(p) == "Spot_A"); return of(p).cookie or "Cookie_None" end
+        s.GetAllLightCookieNameAndLocStrings = function() return {"", "Cookie_None", "Cookie_Stars"}, {"-", "a", "b"} end
+        s.SetLightCookieName = function(_, edit, n) of(edit.part).cookie = n end
+        s.GetVistaPointFocusSceneryPart = function(_, p) assert(res(p) == "Vista_A"); return of(p).focus end
+        s.SetVistaPointFocusSceneryPart = function(_, edit, f) of(edit.part).focus = f end
+        w.sequence.IsTriggerTargetPropData = function(_, p) return res(p) == "Spot_A" end
+        w.sequence.GetTriggerTargetPropData = function(_, p) assert(res(p) == "Spot_A"); return {nType = 1, nAnimLoop = of(p).loop or 0} end
+        w.sequence.GetTriggerTargetLoopAnimOptions = function() return {"once", "loop", "pingpong"} end
+        w.sequence.SetLoopAnim = function(_, edit, n) of(edit.part).loop = n end
+        w.sequence.CreateEditOperationForDatastoreChange = function(_, h, p, what) of(p).loopOp = what end
+        w.sequence.DatastoreChange_LoopAnim = 3
+        w.park.IsPlayerControlledCamera = function(_, e) return resE(e) == "Cam_A" end
+        local r = w.rides
+        r.IsQueueTimeSign = function(_, p) return res(p) == "QSign_A" end
+        r.GetQueueTimeSignLinkedStation = function(_, p) assert(res(p) == "QSign_A"); return of(p).station end
+        r.IsQueueTimeSignPrioQueue = function(_, p) return of(p).prio == true end
+        r.GetQueueTimeSignActivated = function(_, p) return of(p).qon ~= false end
+        r.GetQueueTimeSignFontName = function(_, p) return of(p).font or "NotoSans" end
+        r.SetQueueTimeSignLinkedStationAndPrioQueue = function(_, edit, st, prio) of(edit.part).station, of(edit.part).prio = st, prio end
+        r.SetQueueTimeSignActivated = function(_, edit, on) of(edit.part).qon = on end
+        r.SetQueueTimeSignFontName = function(_, edit, f) of(edit.part).font = f end
+        w.ridestation.IsRideStation = function(_, e) return e == 4101 end
+        chunkPos[4101] = {30, 0, 30}
+        package.preload["Editors.Shared.UIFontUtils"] = function() return {GetAllFonts = function() return {NotoSans = 0, LilitaOne = 4} end} end
+        require("pc2coop.appearance")._ForgetKinds()
+        function read(gid) return require("pc2coop.appearance").Read(w, sync.LocalPart(gid), sync.EntityToGid) end
+    '''
+
+    def setting(self, gid, key):
+        return self.lua.eval(f'(settings[sync.LocalPart("{gid}")] or {{}}).{key}')
+
+    def test_heater_pump_camera_and_light_settings_travel_with_the_object(self):
+        self.lua.execute(self.SPECIAL)
+        self.sync.Receive('U|1|heat1|Sam|1|Heater_A|1|0|1|0|0|0|1|1|+heat=1')
+        self.sync.Receive('U|2|pump1|Sam|1|Pump_A|2|0|1|0|0|0|1|1|+pump=2.5')
+        self.sync.Receive('U|3|pump2|Sam|1|WTR_Pump|2|0|3|0|0|0|1|1|+pump=3')
+        self.sync.Receive('U|4|cam1|Sam|1|Cam_A|3|0|1|0|0|0|1|1|+cam=0')
+        self.sync.Receive('U|5|spot1|Sam|1|Spot_A|4|0|1|0|0|0|1|1|+loop=2,+cookie=Cookie_Stars')
+        # A rock with a heater's setting: not a heater here, no getter or setter runs on it.
+        self.sync.Receive('U|6|rock1|Sam|1|AQ_Rock_04|5|0|1|0|0|0|1|1|+heat=1')
+        self.tick(80)
+        self.assertEqual(self.records('sync:apply-error|') + self.records('sync:desync|'), [])
+        self.assertTrue(self.setting('heat1', 'heat'))
+        self.assertEqual((self.setting('pump1', 'pump'), self.setting('pump2', 'pump')), (2.5, 3))
+        self.assertIs(self.setting('cam1', 'cam'), False)
+        self.assertEqual((self.setting('spot1', 'loop'), self.setting('spot1', 'cookie'), self.setting('spot1', 'loopOp')), (2, 'Cookie_Stars', 3))
+        self.assertIsNone(self.lua.eval('settings[sync.LocalPart("rock1")]'))
+        self.assertEqual(self.lua.eval('read("spot1")'), '+loop=2,+cookie=Cookie_Stars')
+        self.assertEqual(self.lua.eval('read("pump1")'), '+pump=2.5')
+        # A pattern or loop this game does not offer stays as it is (and is said once).
+        self.sync.Receive('U|16|spot1|Sam|2|Spot_A|4|0|1|0|0|0|1|1|+loop=7,+cookie=Cookie_Moon')
+        self.tick(40)
+        self.assertEqual(self.records('sync:setting-refused|'), ['sync:setting-refused|spot1|2'])
+        self.assertEqual((self.setting('spot1', 'loop'), self.setting('spot1', 'cookie')), (2, 'Cookie_Stars'))
+        # No pattern: the game's empty name, sent as "-"; spelling as in the game's list.
+        self.sync.Receive('U|17|spot1|Sam|3|Spot_A|4|0|1|0|0|0|1|1|+loop=2,+cookie=-')
+        self.tick(40)
+        self.assertEqual(self.setting('spot1', 'cookie'), '')
+        self.assertEqual(self.lua.eval('read("spot1")'), '+loop=2,+cookie=-')
+        self.sync.Receive('U|18|spot1|Sam|4|Spot_A|4|0|1|0|0|0|1|1|+loop=2,+cookie=cookie_stars')
+        self.tick(40)
+        self.assertEqual(self.setting('spot1', 'cookie'), 'Cookie_Stars')
+        # Switched off here in the heater's window: goes out with the object.
+        self.lua.execute('settings[sync.LocalPart("heat1")].heat = false')
+        SyncTests.local_build(self)
+        self.tick(60)
+        self.assertTrue(any(op.startswith('sync:up|') and '|heat1|' in op and op.endswith('|+heat=0') for op in self.records('sync:up|')),
+                        self.records('sync:up|'))
+
+    def test_queue_sign_station_and_vista_focus_name_their_objects(self):
+        self.lua.execute(self.SPECIAL)
+        self.sync.Receive('U|1|rock9|Sam|1|AQ_Rock_04|9|0|9|0|0|0|1|1')
+        self.sync.Receive('U|2|sign1|Sam|1|QSign_A|2|0|2|0|0|0|1|1|+qst=S300_0_300:1,+qon=0,+qfont=LilitaOne')
+        self.sync.Receive('U|3|vista1|Sam|1|Vista_A|3|0|3|0|0|0|1|1|+focus=rock9')
+        self.tick(80)
+        self.assertEqual(self.records('sync:apply-error|') + self.records('sync:setting-refused|'), [])
+        self.assertEqual((self.setting('sign1', 'station'), self.setting('sign1', 'prio')), (4101, True))
+        self.assertEqual((self.setting('sign1', 'qon'), self.setting('sign1', 'font')), (False, 'LilitaOne'))
+        self.assertEqual(self.setting('vista1', 'focus'), self.lua.eval('sync.LocalPart("rock9")'))
+        self.assertEqual(self.lua.eval('read("sign1")'), '+qst=S300_0_300:1,+qon=0,+qfont=LilitaOne')
+        self.assertEqual(self.lua.eval('read("vista1")'), '+focus=rock9')
+        # A font this game lacks, a station that is not there: left as they are.
+        self.sync.Receive('U|4|sign1|Sam|2|QSign_A|2|0|2|0|0|0|1|1|+qst=S1_2_3:0,+qon=1,+qfont=ComicSans')
+        self.tick(40)
+        self.assertEqual(self.records('sync:setting-refused|'), ['sync:setting-refused|sign1|2'])
+        self.assertEqual((self.setting('sign1', 'station'), self.setting('sign1', 'qon'), self.setting('sign1', 'font')), (4101, True, 'LilitaOne'))
+
+    def test_settings_from_the_network_are_checked(self):
+        decode = self.lua.eval('require("pc2coop.appearance").Decode')
+        good = decode('Paint=ff8000,+heat=1,+pump=-2.25,+loop=3,+cookie=Cookie_Stars,+qst=S1_-2_3:0,+qfont=NotoSans,+focus=-')
+        self.assertIsNotNone(decode('+cookie=-'))
+        self.assertIsNotNone(good)
+        self.assertEqual(good['settings']['pump'], '-2.25')
+        for bad in ('+heat=2', '+pump=1e5', '+pump=5000', '+loop=-1', '+loop=123', '+cookie=a b', '+qfont=Noto.Sans',
+                    '+qst=S1_2_3', '+qst=../x:1', '+focus=a/b', '+colour=1', '+heat=1,+heat=0', '+heat'):
+            self.assertIsNone(decode(bad), bad)
 
     def test_a_coasters_trains_and_name_go_to_everyone(self):
         # api.track (functions without self): the track holder goes as the ride (o<gid>).

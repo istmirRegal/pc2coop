@@ -414,6 +414,43 @@ class CoopPlayTests(unittest.TestCase):
         self.state_round()
         self.assertEqual(self.sam_logs('session:clock|')[-1], 'session:clock|even|0.0005')
 
+    SANDBOX = '''
+    sandbox = {bEnabledLitter = true, nHungerMultiplier = 1}
+    picture.sandbox = sandbox
+    session._State.Sandbox = function() local c = {} for k, v in pairs(sandbox) do c[k] = v end return c end
+    sandboxSets = {}
+    session._State.SetSandbox = function(changes, quiet)
+        for _, c in ipairs(changes) do
+            sandbox[c[1]] = c[2]
+            sandboxSets[#sandboxSets+1] = c[1] .. "=" .. tostring(c[2]) .. (quiet and " quiet" or "")
+        end
+        return true
+    end
+    '''
+
+    def sandbox_sets(self, sid):
+        out = list(self.peers[sid].lua.eval('sandboxSets').values())
+        self.peers[sid].lua.execute('sandboxSets = {}')
+        return out
+
+    def test_sandbox_settings_follow_the_host_and_a_players_change_goes_to_the_host(self):
+        # FEAT-258: the host's sandbox settings in the picture; a player's change in the pause
+        # menu is not turned back but goes to the host, whose next picture brings it to all.
+        self.pictures({}, {})
+        for sid in ('100', '300'):
+            self.peers[sid].lua.execute(self.SANDBOX)
+        self.peers['100'].lua.execute('sandbox.bEnabledLitter = false')
+        self.state_round()
+        self.assertEqual(self.sandbox_sets('300'), ['bEnabledLitter=false quiet'])
+        self.peers['300'].lua.execute('sandbox.nHungerMultiplier = 2')
+        self.state_round()
+        self.assertEqual(self.sandbox_sets('300'), [], 'the player\'s own change is not turned back')
+        self.assertEqual(self.sandbox_sets('100'), ['nHungerMultiplier=2'])
+        for _ in range(2):
+            self.state_round()
+        self.assertEqual(self.sandbox_sets('300') + self.sandbox_sets('100'), [])
+        self.assertEqual(self.peers['100'].lua.eval('sandbox.nHungerMultiplier'), 2)
+
     def test_the_players_health_line_shows_the_hosts_clock_and_guests(self):
         self.pictures({}, {})
         self.peers['300'].lua.execute('picture.hour, picture.guests = 7, 12')

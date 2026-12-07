@@ -162,7 +162,11 @@ local IMMEDIATE_METHODS = {
         SetSouvenirShopDisplaySelectedCategory = {1}, SetSouvenirShopDisplayShowVisuals = {1},
         SetShouldAutoHire = {1}, EjectStaffMemberFromStaffBuilding = {1, 2}, EjectStaffMemberFromWorkshop = {1, 2}},
     -- 2.4.0: the shop radio (shop window).
-    gameaudio = {SetShopRadioEnabled = {1}},
+    -- 2.4.0 (FEAT-257): speakers (SpeakerInfoPopUpGameface), by part. A player's own music file
+    -- (SetSpeakerEvent with bIsUserAudio) exists only on that PC: refused at the receiver.
+    gameaudio = {SetShopRadioEnabled = {1}, SetSpeakerType = {parts = {1}, guard = "speaker"},
+        SetSpeakerEvent = {parts = {1}, guard = "speakerEvent"}, SetSpeakerVolume = {parts = {1}, guard = "speaker"},
+        SetSpeakerRepeat = {parts = {1}, guard = "speaker"}, SetSpeakerPitch = {parts = {1}, guard = "speaker"}},
     -- 2.4.0: names of scenery, shops, facilities and generators (OverridePropName with the part id,
     -- every info window and the management lists) and of building groups.
     scenery = {OverridePropName = {parts = {1}}},
@@ -239,6 +243,10 @@ local GUARDS = {
     vista = function(w, v) return w.scenery:IsVistaPointInteraction(w.placement:PlacementIDToEntityID(v[1])) == true end,
     animated = function(w, v) return w.sequence:IsTriggerTargetPropData(v[1]) == true end,
     group = function(w, v) return w.scenery_group:IsBuildingGroup(v[1]) == true end,
+    speaker = function(w, v) return w.sequence:GetSpeakerData(w.placement:PlacementIDToEntityID(v[1])) ~= nil end,
+    speakerEvent = function(w, v)
+        return v[4] ~= true and w.sequence:GetSpeakerData(w.placement:PlacementIDToEntityID(v[1])) ~= nil
+    end,
 }
 local TOKEN_TAGS = {["ridestation.GetRideStationEditToken"] = "q", ["flatrides.GetFlatRideEditToken"] = "j"}
 

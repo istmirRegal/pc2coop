@@ -89,7 +89,7 @@ local function readPart(part)
     local transform = global.api.transform.CalculateWorldTransform(entity)
     local p, q = transform:GetPos(), transform:GetOr()
     local scale = partScaleData(w, part) or scaleHint[part] or 1
-    return {resource = resource, scale = scale, appearance = Appearance.Read(w, part), x = p:GetX(), y = p:GetY(), z = p:GetZ(),
+    return {resource = resource, scale = scale, appearance = Appearance.Read(w, part, Sync.EntityToGid), x = p:GetX(), y = p:GetY(), z = p:GetZ(),
         qx = q:GetX(), qy = q:GetY(), qz = q:GetZ(), qw = q:GetW()}
 end
 
@@ -919,13 +919,15 @@ local function applyAppearance(w, items)
     local h
     for _, item in global.ipairs(items) do
         local wire = item.op.appearance
-        if wire and wire ~= "" and wire ~= Appearance.Read(w, item.part) then
+        if wire and wire ~= "" and wire ~= Appearance.Read(w, item.part, Sync.EntityToGid) then
             local data = global.assert(Appearance.Decode(wire), "bad scenery appearance")
             h = h or w.editors:CreateUndoOperationsHierarchy()
             local token = global.api.entity.CreateRequestCompletionToken()
             local object = h:EditExistingPart(item.part, nil, token)
             waitFor(function() return global.api.entity.HaveRequestsCompleted(token) end, "appearance-edit")
-            Appearance.Edit(w, h, item.part, h:StartEditingPart_Scenery(object), data)
+            local refused = Appearance.Edit(w, h, item.part, h:StartEditingPart_Scenery(object), data, Sync.GidToEntity)
+            -- A setting this game does not offer (a light pattern, a font) stays as it is here.
+            if (refused or 0) > 0 then emit("sync:setting-refused|" .. item.op.gid .. "|" .. refused) end
         end
     end
     if h then commit(w, h) end

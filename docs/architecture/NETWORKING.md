@@ -49,6 +49,7 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `showfix` | gid des Sequenzers | der Fingerabdruck dieser Show weicht in zwei Zustandsbildern ab: Host schickt seine Show (`show`), seit 2.4.0 | FEAT-254 |
 | `showset` | gid, Fingerabdruck, i, n, Einträge | der Spieler hat diese Show geändert: Host prüft sie und schreibt sie in seinen Sequenzer, das nächste Bild gibt sie weiter | FEAT-254 |
 | `showplay` | gid, `1`/`0` | Abspielen/Stopp im Fenster des Sequenzers: Host spielt oder stoppt seine Show | FEAT-254 |
+| `sbset` | `key=b1`/`key=n<zahl>`,… | der Spieler hat Sandkasten-Einstellungen im Pausenmenü geändert: Host übernimmt sie, das nächste Bild gibt sie weiter, seit 2.4.0 | FEAT-258 |
 | `loadfailed` | – | Park ließ sich nicht laden | FEAT-031 |
 
 ## Host → Gast
@@ -88,6 +89,7 @@ geprüft (`clean`, `cleanText`, `validGid`, `validRideKey`, `Figure.ParseLook` �
 | `st` | pausiert 0/1, Tempo 1–3, Park offen 0/1, Stunde, Tag, Gäste, Jahr, Monat, Tag im Monat, Anteil des Tages | Zustandsbild des Hosts alle 2 s (S4), seit 2.4.0 | FEAT-088 |
 | `fs` | i, n, `gid:<offen 0/1>`,… | Einrichtungen (Läden, Toiletten …) des Zustandsbilds, Teile ≤ 3600 Zeichen (Phase C) | FEAT-088 |
 | `ps` | i, n, `W<x>_<y>_<z>:<offen 0/1>`,… | Pools des Zustandsbilds, nach Ort benannt (Phase D) | FEAT-252 |
+| `sb` | `key=b1`/`key=n<zahl>`,… (≤ 120, ≤ 3400 Zeichen) | Sandkasten-Einstellungen des Hosts im Zustandsbild; ohne `nGuestCap` und die einmaligen `…Confirm`-Schalter, seit 2.4.0 | FEAT-258 |
 | `ts` | runde, i, n, `feld=summe`,… | Summe der Geländehöhen je 64-m-Feld, jede Minute (Phase D) | FEAT-253 |
 | `rs` | i, n, `key:<o/c/t><kaputt 0/1>:<Zustand 0–100>`,… | Fahrgeschäfte des Zustandsbilds, Teile ≤ 3600 Zeichen (S4) | FEAT-088 |
 | `crew` | runde, i, n, `ref=rohname`,… | Personal des Hosts alle 30 s (S2 Personal), seit 2.4.0 | FEAT-089 |
@@ -188,6 +190,7 @@ pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<se
 | `applied`, `apply-error`, `read-error`, `run-split`, `preview-resumed`, `commit-refused` | Anwenden fremder Änderungen |
 | `fenced` | Änderung an einem Objekt außerhalb der Parkgrenze ausgelassen (FEAT-084) |
 | `content-unknown` | gid, Name[, `again`]: ein Objekt, das dieses Spiel nicht kennt (Workshop, Mod), nicht gebaut – es zu bauen hätte das Spiel beendet (FEAT-251) |
+| `setting-refused` | gid, Anzahl: Einstellungen besonderer Deko, die dieses Spiel nicht anbietet (Lichtmuster, Schrift, Schleife, Station, Blickziel), bleiben hier wie sie sind (FEAT-257) |
 | `ride-live-skip` | seq, Fehler: ein Zwischenstand einer Bahn ging hier nicht, die endgültige Fassung folgt (FEAT-250) |
 | `utility-skip` | Kabel ausgelassen: ein Ende fehlt in diesem Spiel (FEAT-065) |
 | `desync` | nicht übernehmbar (FEAT-076); seit 2.4.0 nur noch Editor-Aufrufe (`K`), Baupläne (`Y`) und Personal |
@@ -206,6 +209,7 @@ pro Frame zusammen, ohne die Vorschau des Spielers abzubrechen (Log `applied|<se
 | Brett-Art (`board`, `bd`) | `task`, `area`, `proposal`, `comment`, `meet` |
 | Abstimmungs-Art (`vote`) | `restore` (Sicherungspunkt zurückholen) |
 | Argumente in `cmd`/`K` (Auszug) | `e<gid>` geteiltes Objekt (Teil, `S…`/`F…` Fahrgeschäft, `C<ref>` Personal seit 2.4.0), `q<gid>` Stations-Token dieses Objekts (seit 2.4.0), `j<gid>` Edit-Token eines ebenen Fahrgeschäfts, `o<gid>` Track-Holder einer Bahn (nur `F…`; Aufrufe `track.…` ohne `self`; seit 2.4.0, FEAT-255), `p<gid>` Teilnummer dieses Objekts (umbenannte Deko, Aussichtspunkte, Warteschlangen-Tafeln; seit 2.4.0, FEAT-256), `_` ein ausgelassener Wert |
+| Aussehen eines Teils (`up`, `U`) | durch Komma getrennt: `<Kanal>=rrggbb` (Farben, höchstens 16), `~<hex>` (Schildtext), seit 2.4.0 Einstellungen besonderer Deko `+<key>=<wert>` (FEAT-257): `heat`, `cam`, `bb`, `mute`, `qon` (0/1), `pump` (Zahl, ≤ 1000), `loop` (0–99), `cookie` (Lichtmuster oder `-`), `qfont` (Schrift), `qst` (`<gid der Station>:<Prio 0/1>`), `focus` (gid oder `-`) |
 | Ablehnungsgrund (`R`) | `veraltet`, `geloescht`, `fremd`, `gesperrt`, `unbekannt` |
 | Beitritts-Modus (`hello`) | `lobby`, `needpark`, `loaded`, `live` |
 
@@ -247,7 +251,9 @@ schickt sie, `<gid>|<Name>|<Einträge>` oder `missing`/`too-big`), `show-written
 (Schreiben ging nicht), `show-refused` (`print` oder Grund aus `Show.Decode`), `show-offer`
 (Spieler schickt seine geänderte Show), `show-press` (Spieler drückte Abspielen/Stopp),
 `show-played` (Host spielte sie dafür) und `show-error` (Host konnte die Sequenzer nicht lesen);
-`sync-health` hat dazu `shows`.
+`sync-health` hat dazu `shows`. Sandkasten-Einstellungen (FEAT-258): `state-fix|sandbox|<Anzahl>` (Spieler
+übernimmt die des Hosts), `sandbox-sent` (`<Anzahl>`: Spieler schickt seine Änderung an den Host) und
+`sandbox-set` (`<sid>|<Anzahl>|ok/Fehler`: Host übernimmt sie).
 
 ## Schutz gegen Fluten und kaputte Werte (seit 2.0.0)
 
@@ -255,7 +261,7 @@ Der Host nimmt je Mitspieler und Art höchstens so viele Nachrichten pro Zeitfen
 (`Session.RATE_LIMITS`, Frames bei 60 fps): `chat` 8/5 s, `board` 20/5 s, `ride-invite`
 2/10 s, `rate` 10/10 s, `time` 10/5 s, `who` 30/1 s, `take-ask` 6/5 s, `staff` 40/10 s, seit 2.4.0
 `fix` 30/10 s, `diag` 20/10 s, `cells` 3/15 s, `crewfix` 10/10 s, `ridefix` 4/10 s, `showfix` 6/10 s,
-`showset` 40 Teile/10 s, `showplay` 10/10 s. Was darüber liegt, wird
+`showset` 40 Teile/10 s, `showplay` 10/10 s, `sbset` 10/10 s. Was darüber liegt, wird
 verworfen (einmal `session:rate-limited|<sid>|<art>` im Log). Der Host selbst ist nicht
 begrenzt. Zahlen für Orte und Winkel (`pres`, `ping`, `pg`, Replay-Vektoren) müssen endlich und
 höchstens 1e6 (Replay 1e7) groß sein. Bauplan-Dateien (`pc2coop-ride-<id>-<n>.blueprint`) nimmt

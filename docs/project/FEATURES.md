@@ -122,6 +122,8 @@ der Bereich nicht, die nächste freie Nummer ab 230.
 | FEAT-254 | Feuerwerk und Shows für alle | Implemented-Untested | 2.4.0 |
 | FEAT-255 | Einstellungen im Fenster eines Fahrgeschäfts für alle | Implemented-Untested | 2.4.0 |
 | FEAT-256 | Namen, Dienstpläne, Laden-Extras und kleine Fenster für alle | Implemented-Untested | 2.4.0 |
+| FEAT-257 | Einstellungen besonderer Deko und Lautsprecher für alle | Implemented-Untested | 2.4.0 |
+| FEAT-258 | Sandkasten-Einstellungen für alle | Implemented-Untested | 2.4.0 |
 
 ## Mitspieler sehen — [features/presence.md](../features/presence.md)
 
