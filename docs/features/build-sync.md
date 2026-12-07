@@ -484,6 +484,43 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   `GetBreakdownsDisabledForRideStation` mit einer Stationsnummer beendete die Testkopie – die Mod
   ruft es nicht. Mit zwei PCs ungeprüft.
 
+### FEAT-256 – Namen, Dienstpläne, Laden-Extras und kleine Fenster für alle
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-071, FEAT-255
+- **Funktion:** Was in diesen Fenstern des Spiels geändert wird, gilt für alle: Namen von
+  Deko-Objekten, Läden, Einrichtungen, Generatoren und Gebäudegruppen, von Personal und von
+  Rettungsschwimmer- und Wachposten; wer welchen Posten bewacht, Orte, die ein Mitarbeiter
+  meiden soll, der Dienstplan (Blöcke des Tages, Aufgaben, Pausen, feste Orte, Kopieren und
+  Einfügen eines Blocks), Uniformfarben, Personal aus Personalraum oder Werkstatt schicken; im
+  Laden alle Preise auf einmal, Priority Pass, wie oft ein Artikel gewählt wird,
+  Souvenir-Auslagen, Personal automatisch einstellen, Laden-Radio; Arcade-Automaten
+  (Gewinnchance, Spieldauer, Tickets); Aussichtspunkte (Reaktion der Gäste, Radius, Pause);
+  Laufzeit und Auslöser animierter Deko; Warteschlangen-Tafeln (Zeit, Name, Einheiten,
+  Lauftext); Wasserfarbe, Stärke und Nachtleuchten eines Pools; „Alles reparieren“,
+  Fahrgäste aussteigen lassen, Fahrgeschäft neu vermarkten; die Musik-Lautstärke ebener
+  Fahrgeschäfte.
+- **Technik:** `replay.lua`: weitere `IMMEDIATE_METHODS` (`facilities`, `gameaudio`, `scenery`,
+  `scenery_group`, `guests`, `sequence`, `staff`, `pools`, `rides`, `park`), dazu
+  `staff.SetFlexiColourForTag` in `OBJECT_METHODS` (im Commit, wie Farben eines Fahrgeschäfts) und
+  `flatrides.SetRideMusicVolume` mit dem Ride-Token. Neue Argumentart `p<gid>`: eine Teilnummer
+  (`partRef`), beim Empfänger die Teilnummer seines eigenen Objekts. Ein ausgelassenes Objekt
+  geht als `_`. `GUARDS` prüft beim Empfänger, dass das Ziel die richtige Art ist (die Prüfungen
+  der Spielfenster: `rides:IsQueueTimeSign`, `scenery:IsVistaPointInteraction`,
+  `sequence:IsTriggerTargetPropData`, `scenery_group:IsBuildingGroup`); sonst
+  `replay:refused|<Aufruf>`, nichts wird aufgerufen. Kopieren und Einfügen eines Dienstplan-Blocks
+  gehen in dieser Reihenfolge an alle; das Kopieren ersetzt dort die Zwischenablage des Dienstplans.
+- **Besonderheiten:** Nicht dabei: Lautsprecher (Musik über mehrere Systeme mit Commit),
+  Billboards, Heizungen, Pumpen, Kameras, Lichtmuster, Hotels, Parkzonen und Dienstplan-Zonen
+  (Zonen werden nicht geteilt), eigene Bilder und eigene Musik (Dateien nur auf einem PC).
+  Testkopie (2026-12-07, ein PC, nachgestellter Mitspieler): 18 Aufrufe wie aus den Fenstern
+  (Namen von Laden und Fels, Personal und Posten, Wachposten, Pause und Aufgabe im Dienstplan,
+  gemiedener Ort, alle Preise, Priority Pass, Auto-Einstellen, Laden-Radio, Arcade,
+  Aussichtspunkt, Auslöser-Dauer, „Alles reparieren“) aufgezeichnet, zurückgestellt und als `K`
+  eingespielt – ohne Fehler; Namen, Dienstplan, Auto-Einstellen, Radio und Aussichtspunkt
+  danach wie aufgezeichnet. Die Arcade-Gewinnchance ist mit `GetArcadeMachineChanceData` nicht
+  ablesbar (immer `nLuck=100`). Ein Fels als Ziel eines Aussichtspunkt- oder Auslöser-Aufrufs:
+  `replay:refused`. Im Spiel offen: Uniformfarben, Souvenir-Auslagen, Warteschlangen-Tafeln,
+  Poolfarbe, Gebäudegruppen; zwei PCs.
+
 ### FEAT-089 – Abgleich von Fahrgeschäften und Personal
 - **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088, FEAT-083
 - **Funktion:** Fehlt einem Mitspieler ein Fahrgeschäft des Hosts acht Zustandsbilder lang

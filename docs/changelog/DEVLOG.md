@@ -3,6 +3,22 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-07 – 2.4.0: Namen, Dienstpläne, Laden-Extras und kleine Fenster für alle (FEAT-256)
+
+- Replay: 51 weitere Aufrufe (Namen, Personal und Dienstplan, Laden, Arcade, Aussichtspunkte,
+  animierte Deko, Warteschlangen-Tafeln, Pool, Park-Aktionen), Argumentart `p<gid>` für
+  Teilnummern, `GUARDS` mit den Typ-Prüfungen der Spielfenster (`replay:refused`).
+- Testkopie: alle 51 eingehängt (`Replay.Raw`); 18 Aufrufe aufgezeichnet und eingespielt, Werte
+  zurückgelesen; Fels als falsches Ziel abgelehnt. Details und Offenes im Feature-Abschnitt.
+- Testhilfe: Objekte eines nachgestellten Mitspielers nur innerhalb der Parkgrenze setzen
+  (`park:IsPositionWithinParkBoundary`, sonst `sync:fenced`); ein Getränkeladen auf unebenem
+  Boden scheitert (`bIntersectingTerrain`), ein Pizza-Automat geht. Laufnummern nachgestellter
+  Zeilen müssen über allen vorigen liegen (auch `W`), sonst verwirft `Sync.Receive` sie stumm.
+- Ein Lauf der Testkopie endete nach etwa 2,5 Minuten im Leerlauf mit 0xFDEAD aus dem
+  Hänger-Wächter des Spiels (Grafiklast vorher 0, alle Arbeits-Threads warteten, im Mod-Log
+  nichts, kein Windows-Ereignis). Im nächsten Lauf mit demselben Build nicht wieder aufgetreten;
+  Ursache unbekannt.
+
 ## 2026-12-07 – 2.4.0: Einstellungen der Fahrgeschäfte für alle (FEAT-255)
 
 - Rückmeldungen geprüft (GitHub #1–#4, Nexus): Stand in der Roadmap; alles Behobene liegt nur lokal.

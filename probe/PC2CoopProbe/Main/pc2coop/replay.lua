@@ -17,6 +17,7 @@
 --   y<x>:<y>:<z>:<dx>:<dy>:<dz> a path/pool volume, found again with volumes:Raycast
 --   k<x>:<y>:<z> a volume chunk, found again with a physics ray down at that point
 --   rN=@table   a Lua table the editor fills through calls (the path brush's handles)
+--   p<gid> a part id (renamed scenery, vista points, queue time signs), the receiver's own part
 --   hier.Method(@h, ...) a method of the change-list hierarchy itself (RemoveVolume ...)
 -- Long batches travel in parts: ~<id>.<i>.<n>~<text> (put together before replay).
 local global = _G
@@ -121,6 +122,8 @@ local OBJECT_METHODS = {
         SetPlatformMaterialFlexicolourForSemanticTag = {hierarchy = 1, starts = true},
     },
     placement = {UpdatePreviewTransform = {}},
+    -- 2.4.0: a staff member's uniform colours (StaffInfoPopUpGameface.ChangeColour, colour picker).
+    staff = {SetFlexiColourForTag = {hierarchy = 1, starts = true, entities = {2}}},
 }
 -- Paths and pools beyond the line tool. The brush appends handles to a Lua table every frame
 -- and previews anew; the table's calls are kept and go out with the committed preview.
@@ -150,7 +153,26 @@ OBJECT_METHODS.volumes.SetPlatformGateJoinRaycastToGround = {}
 local IMMEDIATE_METHODS = {
     facilities = {SetOpen = {1}, SetShopItemPrice = {1}, SetShopInventorySync = {1}, SetShopItemExtraUsed = {1},
         -- 2.4.0: what a shop sells, the items' own names, "fair price" (shop window).
-        SetShopItemSold = {1}, SetShopItemCustomName = {1}, SetShopIsFairPrice = {1}},
+        SetShopItemSold = {1}, SetShopItemCustomName = {1}, SetShopIsFairPrice = {1},
+        -- 2.4.0 (gap list, SYNC_GRUNDLAGE section 12): the shop window's extras - all prices at once,
+        -- the priority pass, how often an item is chosen, souvenir displays, staff hired by the
+        -- shop; staff sent out of a staff room or a workshop.
+        SetAllShopItemPrice = {1}, SetPriorityPassSold = {1}, SetWeightedShopItemProbabilityWeight = {1},
+        AddSouvenirShopDisplayCheckboxSelectedItem = {1}, RemoveSouvenirShopDisplayCheckboxSelectedItem = {1},
+        SetSouvenirShopDisplaySelectedCategory = {1}, SetSouvenirShopDisplayShowVisuals = {1},
+        SetShouldAutoHire = {1}, EjectStaffMemberFromStaffBuilding = {1, 2}, EjectStaffMemberFromWorkshop = {1, 2}},
+    -- 2.4.0: the shop radio (shop window).
+    gameaudio = {SetShopRadioEnabled = {1}},
+    -- 2.4.0: names of scenery, shops, facilities and generators (OverridePropName with the part id,
+    -- every info window and the management lists) and of building groups.
+    scenery = {OverridePropName = {parts = {1}}},
+    scenery_group = {SetGroupName = {parts = {1}, guard = "group"}},
+    -- 2.4.0: vista points (VistaPointInfoPopUpGameface), by part.
+    guests = {SetReactionPointAOERadius = {parts = {1}, guard = "vista"},
+        SetReactionPointCooldownTimeOnSequenceComplete = {parts = {1}, guard = "vista"},
+        SetVistaPointGuestReaction = {parts = {1}, guard = "vista"}},
+    -- 2.4.0: animated scenery and targets: how long one activation runs, the activation type.
+    sequence = {SetTriggerDurationPart = {parts = {1}, guard = "animated"}, SetTriggerType = {parts = {1}, guard = "animated"}},
     -- 2.4.0: lights and other powered scenery on/off, a light's night mode (info windows).
     infrastructure = {SetComponentOnState = {1}},
     -- Mascot stages on rides and parades (the ride's entertainer window).
@@ -158,8 +180,19 @@ local IMMEDIATE_METHODS = {
         SetEntertainerTypeOnSpawner = {1}, SetAllEntertainerSpawnersOnRideActive = {1}},
     -- Staff (crew.lua names them for everyone): pay and training. Not SetStaffMemberParkZone -
     -- the game's own hire calls it before anyone else has the member.
-    staff = {SetStaffMemberMonthlySalary = {1}, SetStaffMemberSalaryTier = {1}, TrainToNextLevel = {1}},
-    pools = {SetPoolName = {1}, SetPoolOpen = {1}},
+    staff = {SetStaffMemberMonthlySalary = {1}, SetStaffMemberSalaryTier = {1}, TrainToNextLevel = {1},
+        -- 2.4.0: names of staff and of lifeguard and security posts, who guards which post, places
+        -- a member must leave out, and the schedule (StaffSchedulerEventHandler: blocks of the day,
+        -- tasks, breaks, fixed places). Copy and paste of a block go out in this order and are
+        -- replayed in it; the copy replaces the schedule clipboard of the other games.
+        SetStaffUIName = {1}, SetPostName = {1}, SetLifeguardAssignedPost = {1, 2}, SetSecurityAssignedPost = {1, 2},
+        BlacklistLocation = {1, 2}, AssignBlockAllDay = {1}, ResetScheduleBlockErrors = {1},
+        ScheduleAssignSpecificLocation = {1, 3}, ScheduleUnassignSpecificLocation = {1},
+        ScheduleUnassignSpecificRestLocation = {1, 2}, ScheduleChangeWorkTaskCategory = {1},
+        ScheduleCopyBlock = {1}, SchedulePasteBlock = {1}, ScheduleToggleBlockActive = {1},
+        ScheduleToggleIsBreak = {1}, ScheduleToggleWorkTask = {1}},
+    -- 2.4.0: water colour, strength and night glow (pool window, a flat table).
+    pools = {SetPoolName = {1}, SetPoolOpen = {1}, SetPoolWaterColourData = {1}},
     -- The ride window's status (RideUIUtils.ChangeRideStatus; TestAttraction seen in the test copy).
     -- 2.4.0: staff hired by the ride itself (BaseRideInfoPopUpGameface).
     attractions = {OpenAttraction = {1}, CloseAttraction = {1}, TestAttraction = {1}, SetShouldAutoHire = {1}},
@@ -171,11 +204,21 @@ local IMMEDIATE_METHODS = {
         RequestCancelRefurbish = {1}, SetTicketPriceLocked = {1}},
     -- 2.4.0: wait times and load rules ({minWait, maxWait, minLoadFraction, timeBetweenDepartures,
     -- ...}, a flat table) and the fast pass rules of a station (the ride window's settings).
-    rides = {SetStationLoadRules = {1}, SetStationMergeRules = {1}, SetCarShowName = {1}},
+    rides = {SetStationLoadRules = {1}, SetStationMergeRules = {1}, SetCarShowName = {1},
+        -- 2.4.0: send all riders off, rebrand (ride window); queue time signs (entity and part).
+        PurgeAllRideGuests = {1}, Rebrand = {1},
+        SetQueueTimeSignScrollText = {1, parts = {2}, guard = "queueSign"},
+        SetQueueTimeSignShowRideName = {1, parts = {2}, guard = "queueSign"},
+        SetQueueTimeSignShowTime = {1, parts = {2}, guard = "queueSign"},
+        SetQueueTimeSignShowTimeAndRideName = {1, parts = {2}, guard = "queueSign"},
+        SetQueueTimeSignShowUnits = {1, parts = {2}, guard = "queueSign"}},
     -- 2.4.0 (S4): opening and closing the park (park options); the host's picture checks it too.
     park = {SetNightLightState = {1}, SetParkName = {}, SetParkOpenForGuests = {}, SetParkEntranceAdultTicketPrice = {}, SetParkEntrancePriceState = {},
         SetFastPassTicketPrice = {}, SetFastPassTicketPriceState = {}, SetPoolPassPrice = {},
-        SetPoolPassPriceState = {}, SetLightingStartProp = {}, SetLightingEndProp = {}},
+        SetPoolPassPriceState = {}, SetLightingStartProp = {}, SetLightingEndProp = {},
+        -- 2.4.0: arcade machines (shop window) and "repair all" of the park management.
+        SetArcadeMachineChanceOfWin = {1}, SetArcadeMachineGameDuration = {1}, SetArcadeMachineMaxTickets = {1},
+        SetArcadeMachineMinTickets = {1}, RepairAllVandalisedItems = {}},
     techtree = {PurchaseNode = {}},
     money = {TakeLoan = {}, PayLoan = {}, SetLoanStage = {}},
 }
@@ -185,7 +228,18 @@ local IMMEDIATE_METHODS = {
 -- ride, its music, breakdowns off; test copy 2026-12-07). Only the token is read back there:
 -- GetBreakdownsDisabledForRideStation with a station number took the test copy down.
 local IMMEDIATE_STATION_TOKEN = {ridestation = {SetStationName = 1, SetBreakdownsDisabledForRideStation = 1},
-    flatrides = {SetRideName = 1, SetRideMusic = 1}}
+    flatrides = {SetRideName = 1, SetRideMusic = 1, SetRideMusicVolume = 1}}
+
+-- Checks on the receiving game that a decoded target is the kind of object the method edits,
+-- the same checks the game's own windows make before they open (InfoPopUpComponent
+-- ._IsQueueTimeSign, ._IsVistaPoint, ._IsAnimatedScenery; BaseSceneryInfoPopUpGameface for
+-- building groups). A call to anything else is left out (replay:refused), never made.
+local GUARDS = {
+    queueSign = function(w, v) return w.rides:IsQueueTimeSign(v[2]) == true end,
+    vista = function(w, v) return w.scenery:IsVistaPointInteraction(w.placement:PlacementIDToEntityID(v[1])) == true end,
+    animated = function(w, v) return w.sequence:IsTriggerTargetPropData(v[1]) == true end,
+    group = function(w, v) return w.scenery_group:IsBuildingGroup(v[1]) == true end,
+}
 local TOKEN_TAGS = {["ridestation.GetRideStationEditToken"] = "q", ["flatrides.GetFlatRideEditToken"] = "j"}
 
 -- 2.4.0: coasters and track rides in their ride window (BaseRideInfoPopUpGameface,
@@ -262,6 +316,17 @@ encode = function(value, ctx, position)
     return encodeScalar(value, ctx)
 end
 
+-- A part id (renamed scenery, vista points, queue time signs): sent as its object ("p<gid>");
+-- the other game takes the part id of its own object.
+local function partRef(part)
+    global.assert(global.type(part) == "number", "no part")
+    local placement = global.api.world.GetWorldAPIs().placement
+    global.assert(placement:PlacementPartExists(part), "part gone")
+    local gid = entityToGid(placement:PlacementIDToEntityID(part))
+    global.assert(gid, "object not shared")
+    return "p" .. gid
+end
+
 -- A volume (path, pool) by a ray of the editor that hit it; the same ray hits it everywhere.
 local function encodeVolume(volume)
     local ray = rays[volume]
@@ -336,6 +401,14 @@ local function decodeScalar(text, ctx)
             return token
         end
         return entity
+    end
+    if tag == "p" then
+        local entity = gidToEntity(body)
+        global.assert(entity, "unknown object " .. body)
+        local placement = global.api.world.GetWorldAPIs().placement
+        local part = placement:EntityIDToPlacementID(entity)
+        global.assert(part ~= nil and placement:PlacementPartExists(part), "no part " .. body)
+        return part
     end
     if tag == "o" then
         -- Only a ride gets asked for its track holder: what the game does with anything else is
@@ -414,6 +487,10 @@ local function encodeCall(name, args, ctx, entities)
             parts[i] = encodeVolume(args[i])
         elseif ctx.chunksAt and ctx.chunksAt[i] then
             parts[i] = encodeChunk(args[i])
+        elseif ctx.partsAt and ctx.partsAt[i] then
+            parts[i] = partRef(args[i])
+        elseif entities and entities[i] and args[i] == nil then
+            parts[i] = "_"   -- an optional object left out (ScheduleAssignSpecificLocation)
         elseif entities and entities[i] then
             local gid = entityToGid(args[i])
             global.assert(gid, "object not shared")
@@ -468,7 +545,7 @@ end
 
 local function onCall(name, s, self, args, results)
     if s.kind == "immediate" then
-        send("!" .. encodeCall(name, args, {stationTokenAt = s.stationToken, holderAt = s.holderAt}, s.entities))
+        send("!" .. encodeCall(name, args, {stationTokenAt = s.stationToken, holderAt = s.holderAt, partsAt = s.partsAt}, s.entities))
         return
     end
     if s.unsupported then
@@ -615,9 +692,10 @@ function Replay.Install()
     end
     for key, methods in global.pairs(IMMEDIATE_METHODS) do
         for method, entities in global.pairs(methods) do
-            local set = {}
+            local set, partSet = {}, nil
             for _, i in global.ipairs(entities) do set[i] = true end
-            try(key, method, {kind = "immediate", entities = set})
+            if entities.parts then partSet = {}; for _, i in global.ipairs(entities.parts) do partSet[i] = true end end
+            try(key, method, {kind = "immediate", entities = set, partsAt = partSet, guard = entities.guard})
         end
     end
     for key, methods in global.pairs(IMMEDIATE_STATION_TOKEN) do
@@ -947,11 +1025,18 @@ function Replay.Apply(batches, commit, begin, finish, progress)
                 else
                     for i, a in global.ipairs(args) do values[i] = decode(a, ctx) end
                 end
-                local block = livePreview and usedVolumes and not immediate
-                if block then getHierarchy():BeginVolumeModificationsBlock() end
-                local result = raw[name](apis[key], global.table.unpack(values, 1, #args))
-                if block then getHierarchy():EndVolumeModificationsBlock() end
-                if resultRef then ctx.refs[global.tonumber(resultRef)] = result end
+                local guard = spec[name] and spec[name].guard
+                local okG, fits, result = true, true, nil
+                if guard then okG, fits = global.pcall(GUARDS[guard], apis, values) end
+                if not (okG and fits) then
+                    emit("replay:refused|" .. name)
+                else
+                    local block = livePreview and usedVolumes and not immediate
+                    if block then getHierarchy():BeginVolumeModificationsBlock() end
+                    result = raw[name](apis[key], global.table.unpack(values, 1, #args))
+                    if block then getHierarchy():EndVolumeModificationsBlock() end
+                    if resultRef then ctx.refs[global.tonumber(resultRef)] = result end
+                end
                 if name == "volumes.CreateMoveObjectForVolumeSpline" then
                     -- The editor sets this on the hierarchy directly (not an API call).
                     global.pcall(function() getHierarchy():SetErrorOnPathMergeUnchangedModifyVolumes(not values[6]) end)

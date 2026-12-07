@@ -30,6 +30,12 @@ Mit zwei echten PCs ist diese Version noch nicht getestet.
   Preissperre, Pannen aus, Name und Musik, Farben (auch Muster und Plattform), bei Achterbahnen
   Züge und Wagen. Klickt ein Mitspieler auf Reparieren, Service oder Überholen, passiert das
   auch beim Host.
+- **Namen und Personal:** Umbenennen von Deko, Läden, Gebäuden, Personal und Posten gilt für alle.
+  Dienstpläne (Arbeitszeiten, Aufgaben, Pausen, feste Orte), wer welchen Wachposten oder
+  Rettungsschwimmer-Stuhl besetzt und Uniformfarben sind bei allen gleich.
+- **Mehr aus den Fenstern:** Im Laden alle Preise auf einmal, Priority Pass, Souvenir-Auslagen und
+  Radio; Arcade-Automaten, Aussichtspunkte, animierte Deko, Warteschlangen-Tafeln, die Wasserfarbe
+  eines Pools und „Alles reparieren“ gelten jetzt für alle.
 - **Pools:** Öffnen und Schließen kommt jetzt bei allen an.
 - **Mehr Einstellungen für alle:** Lichter an/aus und ihr Nachtmodus, Maskottchen-Bühnen an
   Bahnen und der Name eines Fahrgeschäfts.

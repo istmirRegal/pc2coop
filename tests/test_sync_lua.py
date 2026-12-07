@@ -238,10 +238,23 @@ function staffAPI:GetIsStaffMember(entity) return entity == 777 end
 function staffAPI:GetStaffRawName(entity) return "Marshall Farsi" end
 function staffAPI:GetAllStaffEntities() return {777} end
 function staffAPI:SetStaffMemberMonthlySalary(entity, pay) mgmt[#mgmt+1] = "pay " .. tostring(entity) .. " " .. pay end
+-- 2.4.0 gap list: names, posts, the schedule, shop extras, queue time signs, vista points.
+function staffAPI:SetStaffUIName(entity, name) mgmt[#mgmt+1] = "staffname " .. tostring(entity) .. " " .. name end
+function staffAPI:SetLifeguardAssignedPost(entity, post, on) mgmt[#mgmt+1] = "post " .. tostring(entity) .. " " .. tostring(post) .. " " .. tostring(on) end
+function staffAPI:ScheduleToggleWorkTask(entity, block, task, on) mgmt[#mgmt+1] = "task " .. tostring(entity) .. " " .. block .. " " .. task .. " " .. tostring(on) end
+function staffAPI:ScheduleAssignSpecificLocation(entity, block, place) mgmt[#mgmt+1] = "place " .. tostring(entity) .. " " .. block .. " " .. tostring(place) end
+function staffAPI:SetFlexiColourForTag(h, entity, tag, v) mgmt[#mgmt+1] = "uniform " .. tostring(entity) .. " " .. tag .. " " .. v:GetX() end
+function facilities:SetAllShopItemPrice(entity, price) mgmt[#mgmt+1] = "allprices " .. tostring(entity) .. " " .. price end
+function scenery:OverridePropName(part, name) mgmt[#mgmt+1] = "rename " .. tostring(part) .. " " .. name end
+function scenery:IsVistaPointInteraction(entity) return entity == vistaEntity end
+function ridesAPI:IsQueueTimeSign(part) return part == signPart end
+function ridesAPI:SetQueueTimeSignShowTime(entity, part, on) mgmt[#mgmt+1] = "sign " .. tostring(entity) .. " " .. tostring(part) .. " " .. tostring(on) end
+local guestsAPI = {}
+function guestsAPI:SetVistaPointGuestReaction(part, n) mgmt[#mgmt+1] = "vista " .. tostring(part) .. " " .. n end
 local apis = {editors = {CreateUndoOperationsHierarchy = function() return newHierarchy() end}, gameterrain = gameterrain,
     volumes = volumes, flatrides = flatrides,
     park = park, facilities = facilities, attractions = attractions, ridestation = ridestation, staff = staffAPI, rides = ridesAPI,
-    placement = placement, scenery = scenery, CameraModeManager = camera}
+    placement = placement, scenery = scenery, CameraModeManager = camera, guests = guestsAPI}
 -- The editor: the game hands out the current tool as a Lua object.
 editor = {mode = nil, ui = "Select", edit = "Select", left = 0}
 package.preload["Editors.Shared.BaseEditMode"] = function() return {GetModeHelperEntity = function() return 1 end} end
@@ -556,6 +569,85 @@ class SyncTests(unittest.TestCase):
                          [f'rules {entity} maxWaitEnabled=true,minLoadFraction=0.5,minWait=67', f'repair {entity}',
                           f'autohire {entity} true', f'nobreakdowns {entity} true', f'ridename {entity} Tassen 2'])
         self.assertEqual(len(self.records('sync:cmd|')), 5, 'replayed calls are not sent again')
+
+    def test_names_staff_work_and_shop_extras_go_to_everyone(self):
+        # 2.4.0 gap list: a renamed object goes as its part (p<gid>), staff by their crew id,
+        # a post and a fixed place as objects; a place left out goes as "_".
+        self.local_build()
+        part = self.records('sync:up|')[0].split('|')[1]
+        entity = self.lua.eval(f'api.world.GetWorldAPIs().placement:PlacementIDToEntityID({part})')
+        self.lua.execute(f'sync.Receive("M|1|g9|{part}|1")')
+        self.tick(5)
+        w = 'api.world.GetWorldAPIs()'
+        before = len(self.records('sync:cmd|'))
+        self.lua.execute(f'{w}.scenery:OverridePropName({part}, "Kiosk am See")')
+        self.lua.execute(f'{w}.staff:SetStaffUIName(777, "Kim")')
+        self.lua.execute(f'{w}.staff:SetLifeguardAssignedPost(777, {entity}, true)')
+        self.lua.execute(f'{w}.staff:ScheduleToggleWorkTask(777, 2, 5, false)')
+        self.lua.execute(f'{w}.staff:ScheduleAssignSpecificLocation(777, 3, nil)')
+        self.lua.execute(f'{w}.facilities:SetAllShopItemPrice({entity}, 4)')
+        calls = [r[len('sync:cmd|'):] for r in self.records('sync:cmd|')[before:]]
+        crew = self.lua.eval('sync.EntityToGid(777)')
+        self.assertEqual(calls, ['!scenery.OverridePropName(pg9,x4b696f736b20616d20536565)',
+                                 f'!staff.SetStaffUIName(e{crew},sKim)',
+                                 f'!staff.SetLifeguardAssignedPost(e{crew},eg9,b1)',
+                                 f'!staff.ScheduleToggleWorkTask(e{crew},n2,n5,b0)',
+                                 f'!staff.ScheduleAssignSpecificLocation(e{crew},n3,_)',
+                                 '!facilities.SetAllShopItemPrice(eg9,n4)'])
+        self.lua.execute('mgmt = {}')
+        for seq, line in enumerate(calls, start=2):
+            self.lua.eval('function(s, b) sync.Receive("K|" .. s .. "|" .. b) end')(seq, line)
+        self.tick(20)
+        self.assertEqual(list(self.lua.eval('mgmt').values()),
+                         [f'rename {part} Kiosk am See', 'staffname 777 Kim', f'post 777 {entity} true',
+                          'task 777 2 5 false', 'place 777 3 nil', f'allprices {entity} 4'])
+        self.assertEqual(len(self.records('sync:cmd|')), before + 6, 'replayed calls are not sent again')
+
+    def test_a_uniform_colour_goes_with_its_commit(self):
+        before = len(self.records('sync:cmd|'))
+        self.lua.execute('''
+            local apis = api.world.GetWorldAPIs()
+            local h = apis.editors:CreateUndoOperationsHierarchy()
+            apis.staff:SetFlexiColourForTag(h, 777, "Primary", require("Vector3"):new(0.5, 0, 0))
+            local wait, preview = api.undo.PreviewChangeList(h:GetFullUndoChangeList())
+            api.undo.CommitPreview(preview)
+        ''')
+        self.tick()
+        cmds = [r[len('sync:cmd|'):] for r in self.records('sync:cmd|')[before:]]
+        crew = self.lua.eval('sync.EntityToGid(777)')
+        self.assertEqual(cmds, [f'staff.SetFlexiColourForTag(@h,e{crew},sPrimary,v0.5:0:0)'])
+        self.lua.execute('mgmt = {}')
+        self.lua.eval('function(b) sync.Receive("K|2|" .. b) end')(cmds[0])
+        self.tick(20)
+        self.assertEqual(list(self.lua.eval('mgmt').values()), ['uniform 777 Primary 0.5'])
+
+    def test_a_call_for_the_wrong_kind_of_object_is_refused(self):
+        # Queue time signs and vista points are checked like the game's windows check them,
+        # on the receiving game; anything else is never handed to the method.
+        self.local_build()
+        part = self.records('sync:up|')[0].split('|')[1]
+        entity = self.lua.eval(f'api.world.GetWorldAPIs().placement:PlacementIDToEntityID({part})')
+        self.lua.execute(f'sync.Receive("M|1|g9|{part}|1")')
+        self.tick(5)
+        w = 'api.world.GetWorldAPIs()'
+        before = len(self.records('sync:cmd|'))
+        self.lua.execute(f'{w}.rides:SetQueueTimeSignShowTime({entity}, {part}, true)')
+        self.lua.execute(f'{w}.guests:SetVistaPointGuestReaction({part}, 2)')
+        calls = [r[len('sync:cmd|'):] for r in self.records('sync:cmd|')[before:]]
+        self.assertEqual(calls, ['!rides.SetQueueTimeSignShowTime(eg9,pg9,b1)', '!guests.SetVistaPointGuestReaction(pg9,n2)'])
+        # Not a sign, not a vista point here: refused, nothing called.
+        self.lua.execute('mgmt = {}; signPart = nil; vistaEntity = nil')
+        for seq, line in enumerate(calls, start=2):
+            self.lua.eval('function(s, b) sync.Receive("K|" .. s .. "|" .. b) end')(seq, line)
+        self.tick(20)
+        self.assertEqual(len(self.lua.eval('mgmt')), 0)
+        self.assertEqual(len(self.records('replay:refused|')), 2)
+        # The right kind: called.
+        self.lua.execute(f'signPart = {part}; vistaEntity = {entity}')
+        for seq, line in enumerate(calls, start=4):
+            self.lua.eval('function(s, b) sync.Receive("K|" .. s .. "|" .. b) end')(seq, line)
+        self.tick(20)
+        self.assertEqual(list(self.lua.eval('mgmt').values()), [f'sign {entity} {part} true', f'vista {part} 2'])
 
     def test_a_coasters_trains_and_name_go_to_everyone(self):
         # api.track (functions without self): the track holder goes as the ride (o<gid>).
