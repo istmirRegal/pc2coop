@@ -26,6 +26,27 @@ falsche Optik. Grundlage: Bericht mit zwei echten PCs (GitHub-Issue #2, 2.3.0). 
 
 GitHub #3 und #4 gehören zum privaten Testpaket. Kabel setzen und trennen sowie Workshop-Szenerie ohne Abo sind als Regressionen erfasst. Abnahme mit echten Steam-Gästen bleibt offen.
 
+## Rückmeldungen von Spielern (GitHub, Nexus) – Stand 2026-12-07
+
+Veröffentlicht ist 2.3.0; alles unten als „behoben“ Markierte liegt nur lokal (2.3.1/2.4.0).
+
+| Meldung | Stand |
+|---|---|
+| GitHub #1: Installer für Arch/CachyOS | erledigt (Linux-Installer seit 2.3.0), geschlossen |
+| GitHub #2a: Wege, Gelände, Pools, ebene Fahrgeschäfte kommen nicht an (zwei PCs) | behoben: Fahrgeschäfte aufzeichnen (2.3.1), Wege einzeln (2.4.0), Selbstheilung und Prüfsummen (2.4.0); Testkopie, zwei PCs offen |
+| GitHub #2b: DLC-Fahrgeschäft lässt den Mitspieler abstürzen | behoben (2.3.1, DLC-Schutz für Fahrgeschäfte) |
+| GitHub #2c: Status von Fahrgeschäften fehlt | behoben (Testbetrieb 2.3.1, Zustandsbild 2.4.0) |
+| GitHub #2d: Personal und Maskottchen | gebaut (2.4.0), Empfang in der Testkopie geprüft |
+| GitHub #2e: Ein- und Ausgänge (Edit-Token) | Token-Weg gebaut (2.3.1), Tor ließ sich ohne Maus nicht bestätigen – ungeprüft |
+| GitHub #2f: Name des Mitspielers im Problembericht | behoben (2.3.1) |
+| GitHub #3: Stromkabel | gebaut (2.4.0), zwei PCs offen |
+| GitHub #4: Workshop-Baupläne verlieren Farbe, Text, Größe | gebaut (2.4.0), zwei PCs offen |
+| Nexus (ilodev): Host kann Dateien im Spielordner schreiben/überschreiben | behoben (2.0.0: nur `pc2coop-…`-Namen ohne Pfad, Baupläne nur mit Absender-Id) |
+| Nexus (Esbjerg175): Installation klappt nicht | Vortex und Setup seit 2.2.0 |
+| Nexus (TheRavencroft): Englisch, Video | Englisch nach Spielsprache (FEAT-121); Video offen (Eigner) |
+| Nexus (Nigel076): Absturz fast bei jedem Resync | Ursache unbekannt (Testkopie: kein Absturz bei vier Neuladungen); seit 2.4.0 seltener nötig (Selbstheilung, Parkgrenze); Logs der Mitspieler kommen jetzt ins Host-Log |
+| Nexus (jerrold2401): Abstürze beim Platzieren, Bestätigen, Kopieren | teilweise: Vorschau-Absturz nach großen Bauplänen behoben (2.3.1); Überschneidungen werden gezählt (`sync:overlap`), Ursache nicht bewiesen |
+
 ## Als Nächstes
 
 | Punkt | Notiz |
