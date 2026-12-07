@@ -455,6 +455,35 @@ Strom- und Wasserverbindungen laufen über den Infrastruktur-Editor. Beide Verso
   ein Ziel beim Mitspieler, fehlt dessen Effekt (Hinweis „Eine Show kam nicht ganz an“). Mit zwei
   PCs ungeprüft.
 
+### FEAT-255 – Einstellungen im Fenster eines Fahrgeschäfts für alle
+- **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-071
+- **Funktion:** Was im Fenster eines Fahrgeschäfts eingestellt wird, gilt für alle: Wartezeiten
+  und Abfahrtsregeln, Fast-Pass-Regeln, Service, Reparatur und Generalüberholung anfordern
+  (auch wenn ein Mitspieler klickt), Personal automatisch einstellen, Preissperre, Pannen aus,
+  bei ebenen Fahrgeschäften Name, Musik, Farben, Muster, Variante und Programm sowie die Farben
+  der Plattform; bei Achterbahnen und Schienenbahnen Anzahl der Züge und Wagen, Züge löschen und
+  umsortieren, Reibung, Farben, Name, Musik und Runden durch die Station.
+- **Technik:** `replay.lua`: `IMMEDIATE_METHODS` (`rides.SetStationLoadRules` mit der
+  Regel-Tabelle, `rides.SetStationMergeRules`, `rides.SetCarShowName`, `ridestation.Request…`,
+  `ridestation.SetTicketPriceLocked`, `attractions.SetShouldAutoHire`); Token-Aufrufe
+  `IMMEDIATE_STATION_TOKEN` (`ridestation.SetBreakdownsDisabledForRideStation` mit `q<gid>`,
+  `flatrides.SetRideName`/`SetRideMusic` mit dem neuen Ride-Token `j<gid>`, `TOKEN_TAGS`); im
+  Commit aufgezeichnet (`OBJECT_METHODS`): `flatrides.SetFlexiColourForSemanticTag`,
+  `SetPatternForSemanticTag`, `SetRideVariant`, `SetRideSequenceOptionElement`,
+  `ridestation.SetPlatformMaterialFlexicolourForSemanticTag`. Anfragen sind keine Setter: der
+  Host gibt sie weiter, nicht zurück. Achterbahnen: `TRACK_METHODS` – Funktionen von `api.track`
+  ohne `self` (`SetNumTrains`, `SetNumCarsPerTrain`, `DeleteTrain`, `ReorderTrain`,
+  `SetFrictionMultiplier`, `SetMaterialFlexiColourForTrack` im Commit; `SetRideName`,
+  `SetRideMusic`, `SetNumberOfPassesThroughStation` sofort); der Track-Holder geht als Bahn
+  (`o<gid>`, nur `F…`, nur mit `rides:IsRide`), der Empfänger holt seinen mit `GetTrackHolder`.
+- **Besonderheiten:** Testkopie (2026-12-07): jeder Aufruf wie das Fenster des Spiels, die Mod
+  zeichnet ihn auf, die Zeilen als `K` wieder eingespielt – Teetassen: Wartezeit 60 → 33 s,
+  Tassenfarbe blau → grün; Achterbahn aus dem Bauplan des Spiels: 7 → 2 Wagen, Streckenfarbe
+  grün → rot, Name, Musik. Nur in Unit-Tests: Muster, Variante, Programm, Plattformfarben, Züge
+  löschen/umsortieren, Reibung (die Test-Bahn erlaubt nur einen Zug).
+  `GetBreakdownsDisabledForRideStation` mit einer Stationsnummer beendete die Testkopie – die Mod
+  ruft es nicht. Mit zwei PCs ungeprüft.
+
 ### FEAT-089 – Abgleich von Fahrgeschäften und Personal
 - **Status:** Implemented-Untested · **Seit:** 2.4.0 · **Hängt ab von:** FEAT-088, FEAT-083
 - **Funktion:** Fehlt einem Mitspieler ein Fahrgeschäft des Hosts acht Zustandsbilder lang

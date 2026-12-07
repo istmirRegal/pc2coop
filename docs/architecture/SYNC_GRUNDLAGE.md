@@ -218,9 +218,9 @@ des Hosts).
 
 | Bereich | Funktionen des Spiels (Beispiele) | Möglicher Weg |
 |---|---|---|
-| Fahrgeschäft: Betrieb | `rides:SetStationLoadRules`, `rides:SetStationMergeRules`, Züge über `api.track` (`SetNumTrains`, `SetNumCarsPerTrain`, `DeleteTrain`, `ReorderTrain`, `SetFrictionMultiplier`), Tempo über die Datastore-Komponente | Replay mit Station; bei Zügen die Bahn neu als Bauplan |
-| Fahrgeschäft: Aussehen, Musik | `flatrides:SetFlexiColourForSemanticTag`, `SetPatternForSemanticTag`, `SetRideVariant`, `SetCustomTexture`, `SetRideMusic`, `api.track` `SetMaterialFlexiColourForTrack`, `ridestation:SetPlatformMaterialFlexicolourForSemanticTag` | Replay; Bahnen als Bauplan |
-| Wartung durch Mitspieler | `ridestation:RequestRepair`/`RequestService`/`RequestRefurbishment`/`RequestCancel…`, `SetBreakdownsDisabledForRideStation`, `SetTicketPriceLocked`, `attractions:SetShouldAutoHire`, Generatoren über `infrastructure:Request…` | Replay an den Host |
+| Fahrgeschäft: Betrieb | `rides:SetStationLoadRules`, `rides:SetStationMergeRules`, Züge über `api.track` (`SetNumTrains`, `SetNumCarsPerTrain`, `DeleteTrain`, `ReorderTrain`, `SetFrictionMultiplier`), Tempo über die Datastore-Komponente | **gebaut (FEAT-255, 2026-12-07)** |
+| Fahrgeschäft: Aussehen, Musik | `flatrides:SetFlexiColourForSemanticTag`, `SetPatternForSemanticTag`, `SetRideVariant`, `SetCustomTexture`, `SetRideMusic`, `api.track` `SetMaterialFlexiColourForTrack`, `ridestation:SetPlatformMaterialFlexicolourForSemanticTag` | **gebaut (FEAT-255, 2026-12-07)** |
+| Wartung durch Mitspieler | `ridestation:RequestRepair`/`RequestService`/`RequestRefurbishment`/`RequestCancel…`, `SetBreakdownsDisabledForRideStation`, `SetTicketPriceLocked`, `attractions:SetShouldAutoHire`, Generatoren über `infrastructure:Request…` | **gebaut (FEAT-255, 2026-12-07)** |
 | Namen | `flatrides:SetRideName`, `scenery:OverridePropName`, `staff:SetStaffUIName`, `staff:SetPostName`, `flumes:SetFlumePlatformName`, `pools:SetPoolDesignerOverrideName`, `park:SetParkZoneName_PlayerOverride` | Replay |
 | Personal | `staff:Schedule…` (Dienstplan, Zone, feste Orte), `SetLifeguardAssignedPost`, `SetSecurityAssignedPost`, `SetFlexiColourForTag` | Replay mit Personal-Kennung (`crew.lua`) |
 | Läden, Hotels | `facilities:SetAllShopItemPrice`, `SetPriorityPassSold`, Souvenir-Auslagen, `park:SetArcadeMachine…`, `gameaudio:SetShopRadioEnabled`, Hotel-Funktionen `park:…_MoveObject`, `scenery_signage:SetGuestDestinationAdvertDestinations` | Replay; Hotels über Teile-Daten |

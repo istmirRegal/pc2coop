@@ -102,6 +102,12 @@ local OBJECT_METHODS = {
         MoveFlatRide = {hierarchy = 1, composite = 2, starts = true},
         -- Deleting one ride (radial menu, demolish tool): SelectAndEditComponent.DeleteFlatRide.
         RemoveFlatRide = {hierarchy = 1, starts = true},
+        -- 2.4.0, the ride window (FlatRideInfoPopUpGameface): colours, patterns, variant and
+        -- programme of a flat ride, each in its own committed hierarchy with the ride's token.
+        SetFlexiColourForSemanticTag = {hierarchy = 1, starts = true},
+        SetPatternForSemanticTag = {hierarchy = 1, starts = true},
+        SetRideVariant = {hierarchy = 1, starts = true},
+        SetRideSequenceOptionElement = {hierarchy = 1, starts = true},
     },
     -- Ride entrances and exits (EntranceExitPlacementMode): the gate is previewed through a
     -- path join object and placed relative to the station with UpdatePreviewTransform.
@@ -111,6 +117,8 @@ local OBJECT_METHODS = {
         CreateEntranceExitEditToken = {token = true}, GetEntranceExitEditToken = {token = true},
         AddEntranceExit = {changelist = 1, starts = true}, MoveEntranceExit = {changelist = 1, starts = true},
         RemoveEntranceExit = {changelist = 1, starts = true},
+        -- 2.4.0: the platform colours of a flat ride's station (ride window, with its token).
+        SetPlatformMaterialFlexicolourForSemanticTag = {hierarchy = 1, starts = true},
     },
     placement = {UpdatePreviewTransform = {}},
 }
@@ -153,9 +161,17 @@ local IMMEDIATE_METHODS = {
     staff = {SetStaffMemberMonthlySalary = {1}, SetStaffMemberSalaryTier = {1}, TrainToNextLevel = {1}},
     pools = {SetPoolName = {1}, SetPoolOpen = {1}},
     -- The ride window's status (RideUIUtils.ChangeRideStatus; TestAttraction seen in the test copy).
-    attractions = {OpenAttraction = {1}, CloseAttraction = {1}, TestAttraction = {1}},
+    -- 2.4.0: staff hired by the ride itself (BaseRideInfoPopUpGameface).
+    attractions = {OpenAttraction = {1}, CloseAttraction = {1}, TestAttraction = {1}, SetShouldAutoHire = {1}},
+    -- 2.4.0: maintenance requests and the price lock of the ride window, by station (test copy
+    -- 2026-12-07, teacups). Requests are no setters: the host passes them on, not back.
     ridestation = {SetTicketPrice = {1}, SetSelectedTicketType = {1}, SetTicketCustomMinPrice = {1},
-        SetTicketCustomMaxPrice = {1}, SetTicketCustomMinQueue = {1}, SetTicketCustomMaxQueue = {1}},
+        SetTicketCustomMaxPrice = {1}, SetTicketCustomMinQueue = {1}, SetTicketCustomMaxQueue = {1},
+        RequestRepair = {1}, RequestService = {1}, RequestCancelService = {1}, RequestRefurbishment = {1},
+        RequestCancelRefurbish = {1}, SetTicketPriceLocked = {1}},
+    -- 2.4.0: wait times and load rules ({minWait, maxWait, minLoadFraction, timeBetweenDepartures,
+    -- ...}, a flat table) and the fast pass rules of a station (the ride window's settings).
+    rides = {SetStationLoadRules = {1}, SetStationMergeRules = {1}, SetCarShowName = {1}},
     -- 2.4.0 (S4): opening and closing the park (park options); the host's picture checks it too.
     park = {SetNightLightState = {1}, SetParkName = {}, SetParkOpenForGuests = {}, SetParkEntranceAdultTicketPrice = {}, SetParkEntrancePriceState = {},
         SetFastPassTicketPrice = {}, SetFastPassTicketPriceState = {}, SetPoolPassPrice = {},
@@ -164,9 +180,25 @@ local IMMEDIATE_METHODS = {
     money = {TakeLoan = {}, PayLoan = {}, SetLoanStage = {}},
 }
 
--- Immediate calls that take a ride station's edit token: sent as the station ("q<gid>"), the
--- other game asks for its own token (2.4.0: renaming a ride).
-local IMMEDIATE_STATION_TOKEN = {ridestation = {SetStationName = 1}}
+-- Immediate calls that take a ride station's or a flat ride's edit token: sent as the station
+-- ("q<gid>") or the ride ("j<gid>"), the other game asks for its own token (2.4.0: renaming a
+-- ride, its music, breakdowns off; test copy 2026-12-07). Only the token is read back there:
+-- GetBreakdownsDisabledForRideStation with a station number took the test copy down.
+local IMMEDIATE_STATION_TOKEN = {ridestation = {SetStationName = 1, SetBreakdownsDisabledForRideStation = 1},
+    flatrides = {SetRideName = 1, SetRideMusic = 1}}
+local TOKEN_TAGS = {["ridestation.GetRideStationEditToken"] = "q", ["flatrides.GetFlatRideEditToken"] = "j"}
+
+-- 2.4.0: coasters and track rides in their ride window (BaseRideInfoPopUpGameface,
+-- TrackedRideInfoPopUpGameface): functions of api.track without self that take the ride's
+-- track holder. The holder goes as the ride ("o<gid>"); the other game asks for its own
+-- (api.track.GetTrackHolder). With hierarchy: recorded and sent with the commit; without: at once.
+local TRACK_METHODS = {
+    SetNumTrains = {hierarchy = 1, holder = 2}, SetNumCarsPerTrain = {hierarchy = 1, holder = 2},
+    DeleteTrain = {hierarchy = 1, holder = 2}, ReorderTrain = {hierarchy = 1, holder = 2},
+    SetFrictionMultiplier = {hierarchy = 1, holder = 2}, SetMaterialFlexiColourForTrack = {hierarchy = 1, holder = 2},
+    SetRideName = {holder = 1}, SetRideMusic = {holder = 1}, SetNumberOfPassesThroughStation = {holder = 1},
+}
+local holders = global.setmetatable({}, {__mode = "k"})   -- track holder -> the ride entity it was asked for
 
 local function fmt(n) return global.string.format("%.9g", n) end
 
@@ -291,15 +323,31 @@ local function decodeScalar(text, ctx)
         global.assert(#body % 2 == 0 and #body <= 256 and global.string.match(body, "^%x*$"), "bad text")
         return (global.string.gsub(body, "%x%x", function(h) return global.string.char(global.tonumber(h, 16)) end))
     end
-    if tag == "e" or tag == "q" then
+    if tag == "e" or tag == "q" or tag == "j" then
         local entity = gidToEntity(body)
         global.assert(entity, "unknown object " .. body)
         if tag == "q" then
             local token = raw["ridestation.GetRideStationEditToken"](global.api.world.GetWorldAPIs().ridestation, entity)
             global.assert(token ~= nil, "no station token")
             return token
+        elseif tag == "j" then
+            local token = raw["flatrides.GetFlatRideEditToken"](global.api.world.GetWorldAPIs().flatrides, entity)
+            global.assert(token ~= nil, "no ride token")
+            return token
         end
         return entity
+    end
+    if tag == "o" then
+        -- Only a ride gets asked for its track holder: what the game does with anything else is
+        -- not known (a wrong number in other calls took the test copy down).
+        global.assert(global.string.sub(body, 1, 1) == "F", "not a ride " .. body)
+        local entity = gidToEntity(body)
+        global.assert(entity, "unknown object " .. body)
+        local okR, isRide = global.pcall(function() return global.api.world.GetWorldAPIs().rides:IsRide(entity) end)
+        global.assert(okR and isRide == true, "not a ride " .. body)
+        local holder = (raw["track.GetTrackHolder"] or global.api.track.GetTrackHolder)(entity)
+        global.assert(holder ~= nil, "no track holder")
+        return holder
     end
     local numbers = {}
     for field in global.string.gmatch(body, "[^:]+") do
@@ -370,12 +418,22 @@ local function encodeCall(name, args, ctx, entities)
             local gid = entityToGid(args[i])
             global.assert(gid, "object not shared")
             parts[i] = "e" .. gid
+        elseif ctx.holderAt == i then
+            local entity = holders[args[i]]
+            if entity == nil then
+                local ok, found = global.pcall(global.api.track.GetTrackEntity, args[i])
+                entity = ok and found or nil
+            end
+            local gid = entityToGid(entity)
+            global.assert(gid, "ride not shared")
+            parts[i] = "o" .. gid
         elseif ctx.stationTokenAt == i then
             local m = made[args[i]]
-            global.assert(m and m.name == "ridestation.GetRideStationEditToken", "token not from a station")
+            local tag = m and TOKEN_TAGS[m.name]
+            global.assert(tag, "token not from a station or a flat ride")
             local gid = entityToGid(m.args[1])
             global.assert(gid, "object not shared")
-            parts[i] = "q" .. gid
+            parts[i] = tag .. gid
         else
             parts[i] = encode(args[i], ctx, i)
         end
@@ -410,7 +468,7 @@ end
 
 local function onCall(name, s, self, args, results)
     if s.kind == "immediate" then
-        send("!" .. encodeCall(name, args, {stationTokenAt = s.stationToken}, s.entities))
+        send("!" .. encodeCall(name, args, {stationTokenAt = s.stationToken, holderAt = s.holderAt}, s.entities))
         return
     end
     if s.unsupported then
@@ -475,7 +533,8 @@ local function onCall(name, s, self, args, results)
         record.outline[record.refs[composite]] = true
     end
     local ctx = {refs = record.refs, hierarchyAt = s.hierarchy, changeListAt = s.changelist,
-        volumesAt = s.volumesAt, chunksAt = s.chunksAt, groupsAt = s.groupsAt, utility = s.utility, pull = pullToken}
+        volumesAt = s.volumesAt, chunksAt = s.chunksAt, groupsAt = s.groupsAt, utility = s.utility, pull = pullToken,
+        holderAt = s.holderAt}
     if s.kind == "operation" then ctx.operation = args[1] end
     local text = encodeCall(name, args, ctx, s.entities)
     local resultType = global.type(results[1])
@@ -564,6 +623,39 @@ function Replay.Install()
     for key, methods in global.pairs(IMMEDIATE_STATION_TOKEN) do
         for method, at in global.pairs(methods) do try(key, method, {kind = "immediate", entities = {}, stationToken = at}) end
     end
+    -- api.track: a module of functions without self (the game calls them as api.track.X(...)
+    -- every time, so a wrapper in the table is seen). GetTrackHolder notes which ride a holder is.
+    global.pcall(function()
+        local track = global.api.track
+        if global.type(track) ~= "table" then return end
+        local get = track.GetTrackHolder
+        if global.type(get) == "function" and not raw["track.GetTrackHolder"] then
+            raw["track.GetTrackHolder"] = get
+            track.GetTrackHolder = function(entity, ...)
+                local holder = get(entity, ...)
+                if holder ~= nil and global.type(entity) == "number" then global.pcall(function() holders[holder] = entity end) end
+                return holder
+            end
+        end
+        for method, s in global.pairs(TRACK_METHODS) do
+            local name = "track." .. method
+            local original = track[method]
+            if global.type(original) == "function" and not raw[name] then
+                local sp = s.hierarchy and {kind = "object", hierarchy = s.hierarchy, starts = true, holderAt = s.holder}
+                    or {kind = "immediate", entities = {}, holderAt = s.holder}
+                raw[name], spec[name] = function(_, ...) return original(...) end, sp
+                track[method] = function(...)
+                    local results = global.table.pack(original(...))
+                    if not isOurs() then
+                        local ok, failure = global.pcall(onCall, name, sp, nil, global.table.pack(...), results)
+                        if not ok then skipped(name, failure) end
+                    end
+                    return global.table.unpack(results, 1, results.n)
+                end
+                count = count + 1
+            end
+        end
+    end)
     -- The path tool finds the volume under the cursor with volumes:Raycast; keep the ray.
     global.pcall(function()
         local volumes = apis.volumes

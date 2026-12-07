@@ -3,6 +3,18 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-07 – 2.4.0: Einstellungen der Fahrgeschäfte für alle (FEAT-255)
+
+- Rückmeldungen geprüft (GitHub #1–#4, Nexus): Stand in der Roadmap; alles Behobene liegt nur lokal.
+- Fahrgeschäft-Fenster (dekompiliert): Wartezeiten über `rides:SetStationLoadRules` (flache
+  Tabelle), Wartung `ridestation:Request…`, Namen/Musik ebener Fahrgeschäfte mit Edit-Token,
+  Farben im Commit, Achterbahnen über `api.track` (ohne `self`, Track-Holder).
+- Replay: neue Einträge, Ride-Token `j<gid>`, `TRACK_METHODS` mit Track-Holder `o<gid>` (nur für
+  Bahnen geholt). Testkopie: Aufrufe wie das Fenster, Zeilen mitgeschnitten (`Session._NoteCommand`;
+  `sync:cmd` steht absichtlich nicht im Log) und als `K` eingespielt – Teetassen und Achterbahn.
+- Absturz der Testkopie in einer eigenen Probe: `GetBreakdownsDisabledForRideStation(<Station>)`.
+- Gelernt: Python `write_text` schrieb CRLF in eine LF-Datei (Nexus-Text); behoben, nur noch `edit_lib`.
+
 ## 2026-12-07 – 2.4.0: Lückenprüfung der Spielfenster, Changelog für Spieler, Nexus-Seite
 
 - 296 Fenster- und Hilfsskripte des Spiels dekompiliert, jeder ändernde Aufruf mit dem verglichen,

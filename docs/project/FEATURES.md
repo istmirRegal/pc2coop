@@ -120,6 +120,7 @@ der Bereich nicht, die nächste freie Nummer ab 230.
 | FEAT-252 | Pools nach Ort: auf/zu für alle | Implemented | 2.4.0 |
 | FEAT-253 | Geländeprüfung je Feld | Implemented-Untested | 2.4.0 |
 | FEAT-254 | Feuerwerk und Shows für alle | Implemented-Untested | 2.4.0 |
+| FEAT-255 | Einstellungen im Fenster eines Fahrgeschäfts für alle | Implemented-Untested | 2.4.0 |
 
 ## Mitspieler sehen — [features/presence.md](../features/presence.md)
 

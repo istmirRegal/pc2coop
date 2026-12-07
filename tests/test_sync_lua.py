@@ -216,6 +216,23 @@ function facilities:SetShopItemCustomName(entity, i, name) mgmt[#mgmt+1] = "item
 local ridestation = {}
 function ridestation:GetRideStationEditToken(entity) return {station = entity} end
 function ridestation:SetStationName(token, name) mgmt[#mgmt+1] = "station " .. tostring(token.station) .. " " .. name end
+-- The ride window (2.4.0): maintenance, staff, load rules, flat ride name and colours.
+function ridestation:RequestRepair(entity) mgmt[#mgmt+1] = "repair " .. tostring(entity) end
+function ridestation:SetBreakdownsDisabledForRideStation(token, off) mgmt[#mgmt+1] = "nobreakdowns " .. tostring(token.station) .. " " .. tostring(off) end
+function attractions:SetShouldAutoHire(entity, on) mgmt[#mgmt+1] = "autohire " .. tostring(entity) .. " " .. tostring(on) end
+function flatrides:SetRideName(token, name) mgmt[#mgmt+1] = "ridename " .. tostring(token.entity) .. " " .. name end
+function flatrides:SetFlexiColourForSemanticTag(h, token, tag, pattern, v)
+    mgmt[#mgmt+1] = "colour " .. tostring(token.entity) .. " " .. tag .. " " .. tostring(pattern) .. " " .. v:GetX()
+end
+local ridesAPI = {GetAllRides = function() return {} end, IsRide = function(self, e) return e == 4100 end}
+-- A coaster (entity 4100, station 4101) for the ride window of track rides (api.track).
+function ridestation:GetAllStations() return {4101} end
+function ridestation:GetRideEntityIDFromStationEntityID(station) return station == 4101 and 4100 or nil end
+function ridesAPI:SetStationLoadRules(entity, r)
+    local k = {} for a, b in pairs(r) do k[#k+1] = a .. "=" .. tostring(b) end
+    table.sort(k)
+    mgmt[#mgmt+1] = "rules " .. tostring(entity) .. " " .. table.concat(k, ",")
+end
 local staffAPI = {}
 function staffAPI:GetIsStaffMember(entity) return entity == 777 end
 function staffAPI:GetStaffRawName(entity) return "Marshall Farsi" end
@@ -223,7 +240,7 @@ function staffAPI:GetAllStaffEntities() return {777} end
 function staffAPI:SetStaffMemberMonthlySalary(entity, pay) mgmt[#mgmt+1] = "pay " .. tostring(entity) .. " " .. pay end
 local apis = {editors = {CreateUndoOperationsHierarchy = function() return newHierarchy() end}, gameterrain = gameterrain,
     volumes = volumes, flatrides = flatrides,
-    park = park, facilities = facilities, attractions = attractions, ridestation = ridestation, staff = staffAPI,
+    park = park, facilities = facilities, attractions = attractions, ridestation = ridestation, staff = staffAPI, rides = ridesAPI,
     placement = placement, scenery = scenery, CameraModeManager = camera}
 -- The editor: the game hands out the current tool as a Lua object.
 editor = {mode = nil, ui = "Select", edit = "Select", left = 0}
@@ -259,6 +276,9 @@ api = {undo = undo, world = {GetWorldAPIs = function() return apis end},
         return out
     end}}
 api.ui2 = {}
+api.track = {GetTrackHolder = function(e) return {ride = e} end, GetTrackEntity = function(h) return h.ride end}
+function api.track.SetNumTrains(h, holder, n, kind) mgmt[#mgmt+1] = "trains " .. tostring(holder.ride) .. " " .. n .. " " .. tostring(kind) end
+function api.track.SetRideName(holder, name) mgmt[#mgmt+1] = "coaster " .. tostring(holder.ride) .. " " .. name end
 -- DLC (dlc.lua): rides by name; this game owns what is in owned.
 rideDlc, owned = {}, 0xFFFF
 api.content = {GetUnownedMask = function(mask) return mask & ~owned end}
@@ -508,6 +528,88 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(list(self.lua.eval('mgmt').values()),
                          [f'sold {entity} 2 false', f'item {entity} 1 Pommes', f'station {entity} Wilde Maus', 'pay 777 500'])
         self.assertEqual(len(self.records('sync:cmd|')), 4, 'replayed calls are not sent again')
+
+    def test_the_ride_windows_settings_go_to_everyone(self):
+        # 2.4.0 P13 (test copy 2026-12-07, teacups): wait times and load rules, maintenance,
+        # staff hired by the ride, breakdowns off (station token), a flat ride's name (ride token).
+        self.local_build()
+        part = self.records('sync:up|')[0].split('|')[1]
+        entity = self.lua.eval(f'api.world.GetWorldAPIs().placement:PlacementIDToEntityID({part})')
+        self.lua.execute(f'sync.Receive("M|1|g9|{part}|1")')
+        self.tick(5)
+        w = 'api.world.GetWorldAPIs()'
+        self.lua.execute(f'{w}.rides:SetStationLoadRules({entity}, {{minWait = 67, maxWaitEnabled = true, minLoadFraction = 0.5}})')
+        self.lua.execute(f'{w}.ridestation:RequestRepair({entity})')
+        self.lua.execute(f'{w}.attractions:SetShouldAutoHire({entity}, true)')
+        self.lua.execute(f'local t = {w}.ridestation:GetRideStationEditToken({entity}); {w}.ridestation:SetBreakdownsDisabledForRideStation(t, true)')
+        self.lua.execute(f'local t = {w}.flatrides:GetFlatRideEditToken({entity}); {w}.flatrides:SetRideName(t, "Tassen 2")')
+        calls = [r[len('sync:cmd|'):] for r in self.records('sync:cmd|')]
+        self.assertEqual(len(calls), 5, calls)
+        self.assertTrue(calls[0].startswith('!rides.SetStationLoadRules(eg9,{'), calls[0])
+        self.assertEqual(calls[1:], ['!ridestation.RequestRepair(eg9)', '!attractions.SetShouldAutoHire(eg9,b1)',
+                                     '!ridestation.SetBreakdownsDisabledForRideStation(qg9,b1)',
+                                     '!flatrides.SetRideName(jg9,x54617373656e2032)'])
+        self.lua.execute('mgmt = {}')
+        self.lua.eval('function(b) sync.Receive("K|2|" .. b) end')(';'.join(calls))
+        self.tick(20)
+        self.assertEqual(list(self.lua.eval('mgmt').values()),
+                         [f'rules {entity} maxWaitEnabled=true,minLoadFraction=0.5,minWait=67', f'repair {entity}',
+                          f'autohire {entity} true', f'nobreakdowns {entity} true', f'ridename {entity} Tassen 2'])
+        self.assertEqual(len(self.records('sync:cmd|')), 5, 'replayed calls are not sent again')
+
+    def test_a_coasters_trains_and_name_go_to_everyone(self):
+        # api.track (functions without self): the track holder goes as the ride (o<gid>).
+        self.lua.execute('chunkPos[4100] = {5, 0, 7}')
+        before = len(self.records('sync:cmd|'))
+        self.lua.execute('''
+            local apis = api.world.GetWorldAPIs()
+            local holder = api.track.GetTrackHolder(4100)
+            local h = apis.editors:CreateUndoOperationsHierarchy()
+            api.track.SetNumTrains(h, holder, 3, "Car2")
+            local wait, preview = api.undo.PreviewChangeList(h:GetFullUndoChangeList())
+            api.undo.CommitPreview(preview)
+            api.track.SetRideName(holder, "Blitz")
+        ''')
+        self.tick()
+        cmds = [r[len('sync:cmd|'):] for r in self.records('sync:cmd|')[before:]]
+        self.assertEqual(cmds, ['track.SetNumTrains(@h,oF50_0_70,n3,sCar2)', '!track.SetRideName(oF50_0_70,sBlitz)'])
+        self.lua.execute('mgmt = {}')
+        for seq, line in enumerate(cmds, start=2):
+            self.lua.eval('function(s, b) sync.Receive("K|" .. s .. "|" .. b) end')(seq, line)
+        self.tick(20)
+        self.assertEqual(list(self.lua.eval('mgmt').values()), ['trains 4100 3 Car2', 'coaster 4100 Blitz'])
+        self.assertEqual(len(self.records('sync:cmd|')), before + 2, 'replayed calls are not sent again')
+        # Something else than a ride never gets asked for a track holder.
+        self.lua.execute('mgmt = {}; sync.Receive("K|9|!track.SetRideName(oP12,x41)")')
+        self.tick(20)
+        self.assertEqual(len(self.lua.eval('mgmt')), 0)
+
+    def test_a_flat_rides_colour_goes_with_its_commit(self):
+        self.local_build()
+        part = self.records('sync:up|')[0].split('|')[1]
+        entity = self.lua.eval(f'api.world.GetWorldAPIs().placement:PlacementIDToEntityID({part})')
+        self.lua.execute(f'sync.Receive("M|1|g9|{part}|1")')
+        self.tick(5)
+        before = len(self.records('sync:cmd|'))
+        self.lua.execute(f'''
+            local apis = api.world.GetWorldAPIs()
+            local V = require("Vector3")
+            local token = apis.flatrides:GetFlatRideEditToken({entity})
+            local h = apis.editors:CreateUndoOperationsHierarchy()
+            apis.flatrides:SetFlexiColourForSemanticTag(h, token, "Teacup1", false, V:new(1, 0, 0))
+            local wait, preview = api.undo.PreviewChangeList(h:GetFullUndoChangeList())
+            api.undo.CommitPreview(preview)
+        ''')
+        self.tick()
+        cmds = self.records('sync:cmd|')[before:]
+        self.assertEqual(len(cmds), 1, cmds)
+        batch = cmds[0][len('sync:cmd|'):]
+        self.assertIn('flatrides.GetFlatRideEditToken(eg9)', batch)
+        self.assertIn('flatrides.SetFlexiColourForSemanticTag(@h,@r1,sTeacup1,b0,v1:0:0)', batch)
+        self.lua.execute('mgmt = {}')
+        self.lua.eval('function(b) sync.Receive("K|2|" .. b) end')(batch)
+        self.tick(20)
+        self.assertEqual(list(self.lua.eval('mgmt').values()), [f'colour {entity} Teacup1 false 1'])
 
 
     def test_path_segment_records_object_and_end_point_and_replays(self):
