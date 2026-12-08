@@ -12,7 +12,12 @@ Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 - Paket neu gebaut (Probe, UI, Setup); Spiel-Build 26494896 wie `TESTED_BUILD`. Die ZIP über
   `PC2Coop-Setup.exe --install --game <Testkopie> --source …` installiert: Init, `replay:installed|168`,
   `sync:ready`, Hosten mit nachgestelltem Mitspieler und ein Objekt von ihm gebaut; kein Fehler im
-  Log, kein Absturzabbild. Nichts veröffentlicht, Upload macht der Eigner.
+  Log, kein Absturzabbild.
+- Auf Wunsch des Eigners veröffentlicht: Tag `v2.4.0`, GitHub-Release mit ZIP, `.sha256`, Setup und
+  Linux-Skript. `PC2Coop-Setup.exe --check-update` meldet 2.4.0; `--install` ohne Paket lädt 2.4.0
+  von GitHub, Prüfsumme stimmt, Dateien gleich der getesteten ZIP. Die Dateien des Releases 2.3.0
+  sind noch da (Löschen wurde in dieser Sitzung von der Rechteprüfung blockiert). Nexus-Upload macht
+  der Eigner.
 
 ## 2026-12-07 – 2.4.0: Besondere Deko, Lautsprecher, Sandkasten-Einstellungen (FEAT-257, FEAT-258)
 

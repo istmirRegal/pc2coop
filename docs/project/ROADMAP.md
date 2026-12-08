@@ -28,7 +28,8 @@ GitHub #3 und #4 gehören zum privaten Testpaket. Kabel setzen und trennen sowie
 
 ## Rückmeldungen von Spielern (GitHub, Nexus) – Stand 2026-12-07
 
-Veröffentlicht ist 2.3.0; alles unten als „behoben“ Markierte liegt nur lokal (2.3.1/2.4.0).
+Veröffentlicht ist 2.4.0 (GitHub-Release 2026-12-08; Nexus lädt der Eigner hoch); alles unten als
+„behoben“ Markierte ist darin enthalten.
 
 | Meldung | Stand |
 |---|---|
