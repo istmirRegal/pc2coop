@@ -1,0 +1,68 @@
+PC2Coop – Nexus upload texts for the current version
+Version: 2.4.0
+Copy each block into the matching field when uploading the file on Nexus Mods.
+
+=== File name ===
+PC2Coop 2.4.0
+
+=== File description (English) ===
+Live co-op for Planet Coaster 2 over Steam. Needs ACSE. Every player needs version 2.4.0.
+
+=== Dateibeschreibung (Deutsch) ===
+Live-Koop für Planet Coaster 2 über Steam. Braucht ACSE. Alle Spieler brauchen Version 2.4.0.
+
+=== Changelog 2.4.0 (English) – one line per entry ===
+Almost everything in the park is now the same for everyone. Includes 2.3.1, which was not published on its own. Every player needs 2.4.0.
+Fireworks and sequencer shows run for everyone at the same time; programme, colours, fades and the play button are shared.
+Coasters grow live for the others while someone builds in the track editor.
+Breakdowns and repairs, pause, game speed, park open/close and the open/closed/test status of every ride follow the host.
+Ride window settings are shared: wait times and departure rules, fast pass, auto-hire, price lock, breakdowns off, name, music, colours, patterns, trains and cars. Repair, service and refurbish work from any player.
+Staff and mascots: hiring, moving, firing, pay, training, names, uniform colours, schedules and posts are shared.
+Shops: open/closed, items, prices, item names, fair price, "set all prices", priority pass, souvenir displays, shop radio; arcade machines.
+Renaming scenery, shops, buildings, staff and posts is shared.
+Heaters, water pumps, security cameras, screens, spotlight patterns, animated scenery, queue time signs, vista points and speakers are shared.
+Sandbox settings from the pause menu: the host's settings apply to everyone; a change by another player goes through the host.
+Pools open/close, pool water colour, lights and night mode, mascot stages and "repair all" are shared.
+The park clock catches up after joining; the number of guests roughly follows the host.
+Power cables, and colours, sign texts and size of Workshop scenery travel with the build.
+Crash fixed: objects a player does not have (Workshop item without subscription, other mods) are left out with a note instead of crashing their game.
+Crash fixed: rides from a DLC another player lacks are no longer built for them; placing stops and you see who lacks it.
+Crash fixed: no more stutter or crash when placing (e.g. a restaurant) after a large blueprint.
+Crash fixed: no more crash report when quitting the game.
+If your game cannot apply a change, it fetches only that object from the host instead of reloading the whole park; every 30 seconds missing things are found and filled in.
+No more reload loop caused by trees outside the park border.
+Several paths in a row, several flat rides moved at once and the ride test mode now arrive for everyone; missing rides are sent again.
+After a connection drop your game rejoins the host by itself.
+Visitor mode: no more walking on water (you swim), more collision with trees and ride scenery, hidden mouse pointer, first-person fix.
+Fewer repeated park messages; long titles end with "…"; name tags stay on one line; scrolling in the multiplayer window no longer gets stuck.
+Middle-click a board entry to tick it off, edit or delete it; "Remember" turns a ping into a task at that spot.
+Problem report: other players' errors and how their last game start ended are in the host's log (Steam IDs replaced); names of players who already left are replaced too.
+Not shared yet: park zones, hotels, billboard images, time machine, music and cameras of shows, the weather itself.
+
+=== Changelog 2.4.0 (Deutsch) – eine Zeile pro Eintrag ===
+Fast alles im Park ist jetzt bei allen gleich. Enthält 2.3.1, das nicht einzeln erschienen ist. Alle Spieler brauchen 2.4.0.
+Feuerwerk und Shows aus dem Sequenzer laufen bei allen gleichzeitig; Programm, Farben, Überblendungen und Abspielknopf werden geteilt.
+Achterbahnen wachsen bei den anderen live, während jemand im Streckeneditor baut.
+Pannen und Reparaturen, Pause, Spieltempo, Park öffnen/schließen und offen/zu/Testbetrieb jedes Fahrgeschäfts folgen dem Host.
+Einstellungen im Fenster eines Fahrgeschäfts gelten für alle: Wartezeiten und Abfahrtsregeln, Fast Pass, Personal automatisch einstellen, Preissperre, Pannen aus, Name, Musik, Farben, Muster, Züge und Wagen. Reparieren, Service und Überholen klappen von jedem Spieler aus.
+Personal und Maskottchen: Einstellen, Versetzen, Entlassen, Gehalt, Schulung, Namen, Uniformfarben, Dienstpläne und Posten werden geteilt.
+Läden: offen/zu, Waren, Preise, Warennamen, fairer Preis, „alle Preise setzen“, Priority Pass, Souvenir-Auslagen, Laden-Radio; Arcade-Automaten.
+Umbenennen von Deko, Läden, Gebäuden, Personal und Posten wird geteilt.
+Heizungen, Wasserpumpen, Sicherheitskameras, Bildschirme, Lichtmuster von Scheinwerfern, animierte Deko, Wartezeit-Tafeln, Aussichtspunkte und Lautsprecher werden geteilt.
+Sandkasten-Einstellungen aus dem Pausenmenü: Es gelten die des Hosts; ändert ein anderer Spieler etwas, geht es über den Host.
+Pools öffnen/schließen, Wasserfarbe von Pools, Lichter und Nachtmodus, Maskottchen-Bühnen und „Alles reparieren“ werden geteilt.
+Die Parkuhr holt nach dem Beitreten auf; die Gästezahl folgt ungefähr der des Hosts.
+Stromkabel sowie Farben, Schildtexte und Größe von Workshop-Deko reisen mit.
+Absturz behoben: Objekte, die ein Spieler nicht hat (Workshop-Objekt ohne Abo, andere Mods), werden mit Hinweis ausgelassen, statt sein Spiel abstürzen zu lassen.
+Absturz behoben: Fahrgeschäfte aus einem DLC, das ein Mitspieler nicht hat, werden bei ihm nicht mehr gebaut; das Setzen bricht ab, und du siehst, wem es fehlt.
+Absturz behoben: kein Ruckeln oder Absturz mehr beim Platzieren (z. B. eines Restaurants) nach einem großen Bauplan.
+Absturz behoben: keine Absturzmeldung mehr beim Beenden des Spiels.
+Kann dein Spiel eine Änderung nicht übernehmen, holt es nur dieses Objekt vom Host, statt den ganzen Park neu zu laden; alle 30 Sekunden wird Fehlendes gefunden und nachgeholt.
+Keine Neulade-Schleife mehr durch Bäume außerhalb der Parkgrenze.
+Mehrere Wege hintereinander, mehrere gleichzeitig verschobene Fahrgeschäfte und der Testbetrieb kommen jetzt bei allen an; fehlende Fahrgeschäfte werden nachgeschickt.
+Nach einem Verbindungsabbruch tritt dein Spiel von selbst wieder beim Host bei.
+Besuchsmodus: kein Laufen mehr über Wasser (du schwimmst), mehr Kollision mit Bäumen und Deko an Fahrgeschäften, Mauszeiger versteckt, Ich-Sicht repariert.
+Weniger doppelte Park-Meldungen; lange Titel enden auf „…“; Namensschilder bleiben einzeilig; Scrollen im Multiplayer-Fenster hängt nicht mehr.
+Mittelklick auf einen Bretteintrag: abhaken, ändern oder löschen; „Merken“ macht aus einer Markierung eine Aufgabe an der Stelle.
+Problembericht: Fehler der Mitspieler und wie ihr letzter Spielstart endete stehen im Log des Hosts (Steam-IDs ersetzt); auch Namen von Spielern, die schon gegangen sind, werden ersetzt.
+Noch nicht geteilt: Parkzonen, Hotels, Bilder auf Billboards, Zeitmaschine, Musik und Kameras von Shows, das Wetter selbst.

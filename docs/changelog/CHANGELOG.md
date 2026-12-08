@@ -5,10 +5,12 @@ Für Spieler: was sich in jeder Version geändert hat. Interne Änderungen stehe
 
 ## Unveröffentlicht
 
-## 2.4.0 – noch nicht veröffentlicht (privater Testbuild)
+## 2.4.0 – 2026-12-08
 
-Fast alles, was im Park passiert, ist jetzt bei allen gleich – und ein häufiger Absturz ist weg.
-Mit zwei echten PCs ist diese Version noch nicht getestet.
+Fast alles, was im Park passiert, ist jetzt bei allen gleich, und häufige Abstürze sind weg.
+Enthält auch alles aus 2.3.1, das nicht einzeln veröffentlicht wurde. Alle Spieler brauchen
+2.4.0. Mit mehreren echten PCs ist noch nicht alles geprüft: Bitte melde Probleme mit
+„Problembericht erstellen“.
 
 **Neu im Multiplayer**
 - **Feuerwerk und Shows:** Shows aus dem Sequenzer (Feuerwerk, Licht, Effekte) laufen bei allen
@@ -85,7 +87,8 @@ Mit zwei echten PCs ist diese Version noch nicht getestet.
 
 ## 2.3.1 – 2026-11-22
 
-Besuchen und Markierungen nach dem Test des Eigners.
+Nicht öffentlich erschienen; steckt in 2.4.0. Besuchen und Markierungen nach dem Test des
+Eigners.
 
 - **Kein Laufen mehr über Wasser:** In Becken geht die Figur am Boden, im Tiefen schwimmt sie
   mit dem Kopf über Wasser und steigt am Rand wieder heraus.

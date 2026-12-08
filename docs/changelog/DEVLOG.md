@@ -3,6 +3,17 @@
 Für Entwickler: interne Änderungen, Funde, Refactors, bekannte Probleme. Neueste zuerst.
 Spieler-Änderungen: `docs/changelog/CHANGELOG.md`.
 
+## 2026-12-08 – 2.4.0 fertig für Nexus
+
+- Changelog 2.4.0 mit Datum; 2.3.1 als nicht öffentlich erschienen markiert (steckt in 2.4.0).
+- Neu: `docs/release/nexus-page.de.bbcode` (deutsche Nexus-Beschreibung, gleicher Aufbau wie die
+  englische) und `docs/release/nexus-changelog.txt` (Dateiname, Dateibeschreibung und Changelog je
+  Zeile für das Hochladen, Deutsch und Englisch).
+- Paket neu gebaut (Probe, UI, Setup); Spiel-Build 26494896 wie `TESTED_BUILD`. Die ZIP über
+  `PC2Coop-Setup.exe --install --game <Testkopie> --source …` installiert: Init, `replay:installed|168`,
+  `sync:ready`, Hosten mit nachgestelltem Mitspieler und ein Objekt von ihm gebaut; kein Fehler im
+  Log, kein Absturzabbild. Nichts veröffentlicht, Upload macht der Eigner.
+
 ## 2026-12-07 – 2.4.0: Besondere Deko, Lautsprecher, Sandkasten-Einstellungen (FEAT-257, FEAT-258)
 
 - Fenster besonderer Deko (dekompiliert): Heizung, Pumpe, Kamera, Billboard, Lichtmuster, Schleife,
